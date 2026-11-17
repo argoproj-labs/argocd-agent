@@ -26,8 +26,10 @@ import (
 
 	cloudevents "github.com/cloudevents/sdk-go/v2"
 
+	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/pkg/api/grpc/eventstreamapi"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -583,4 +585,89 @@ func (fs *fakeStream) Send(event *eventstreamapi.Event) error {
 
 func (fs *fakeStream) Context() context.Context {
 	return context.Background()
+}
+
+// capturingStream records the Applications it is given, decoded from the wire.
+type capturingStream struct {
+	mu   sync.Mutex
+	apps []*v1alpha1.Application
+}
+
+func (cs *capturingStream) Send(ev *eventstreamapi.Event) error {
+	wrapped, err := FromWire(ev.Event)
+	if err != nil {
+		return err
+	}
+	app := &v1alpha1.Application{}
+	if err := wrapped.event.DataAs(app); err != nil {
+		return err
+	}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	cs.apps = append(cs.apps, app)
+	return nil
+}
+
+func (cs *capturingStream) Context() context.Context { return context.Background() }
+
+func (cs *capturingStream) sent() []*v1alpha1.Application {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return append([]*v1alpha1.Application(nil), cs.apps...)
+}
+
+// TestSendTransformRunsPerSend covers why the annotation filter is applied by
+// the writer rather than by the caller of Add. An allow list is editable at
+// runtime, and an event can sit in the writer across such an edit: queued
+// behind others, or sent and still waiting for an ACK. Filtering the payload
+// when the event is queued would freeze the list that applied at that moment,
+// so an edit would not reach the event until something produced a new one.
+func TestSendTransformRunsPerSend(t *testing.T) {
+	const key = "example.com/owner"
+
+	app := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        "app1",
+			Namespace:   "test",
+			UID:         "1234",
+			Annotations: map[string]string{key: "platform-team"},
+		},
+	}
+
+	filter := manager.NewAnnotationFilter(nil)
+	cs := &capturingStream{}
+	ew := NewEventWriter("test", cs, logrus.StandardLogger().WithField("module", "EventWriter"),
+		WithSendTransform(func(ev *cloudevents.Event) *cloudevents.Event {
+			return FilterApplicationAnnotations(ev, filter)
+		}))
+
+	ev := NewEventSource("test").ApplicationEvent(Create, app)
+	ew.Add(ev)
+
+	// The writer keeps the event whole, so the same one can still be
+	// replicated and can be rendered again later under a different list.
+	stored := ew.Get(ResourceID(ev))
+	require.NotNil(t, stored)
+	storedApp := &v1alpha1.Application{}
+	require.NoError(t, stored.event.DataAs(storedApp))
+	assert.Equal(t, "platform-team", storedApp.Annotations[key],
+		"Add must not strip the event it stores")
+
+	// First send: the key is not allowed, so it does not reach the wire.
+	ew.sendEvent(ResourceID(ev))
+	sent := cs.sent()
+	require.Len(t, sent, 1)
+	assert.NotContains(t, sent[0].Annotations, key)
+
+	// The operator allow-lists the key while the event is still unacknowledged.
+	filter.SetAllowList([]string{"example.com/*"})
+
+	// The retry has to carry it: the list in effect is the one that counts,
+	// not the one that applied when the event was queued.
+	ew.sentEvents[ResourceID(ev)].retryAfter = nil
+	ew.sendEvent(ResourceID(ev))
+	sent = cs.sent()
+	require.Len(t, sent, 2)
+	assert.Equal(t, "platform-team", sent[1].Annotations[key],
+		"a resend must be rendered under the allow list in effect now")
 }

@@ -1906,3 +1906,415 @@ func TestUpsertResourceFromSnapshot_ClusterSecret(t *testing.T) {
 		assert.Equal(t, []byte("https://new.example.com"), got.Data["server"])
 	})
 }
+
+// TestHandleReplicatedEvent_InboundApplicationKeepsLocalAnnotations guards the
+// replica against taking an autonomous agent's annotation map as the complete
+// one. The agent's outbound filter drops everything argocd-agent does not
+// transfer, so an annotation only the principal holds is absent from the
+// replicated payload. The active principal keeps it (UpdateAutonomousApp
+// merges); a replica that upserted the payload verbatim would not, and would
+// come up short of it after a failover.
+func TestHandleReplicatedEvent_InboundApplicationKeepsLocalAnnotations(t *testing.T) {
+	const localKey = "example.com/owner"
+
+	// What the replica already holds, including the principal-local annotation.
+	onReplica := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        "my-app",
+			Namespace:   "argocd",
+			UID:         k8stypes.UID("uid-replica"),
+			Annotations: map[string]string{localKey: "platform-team"},
+		},
+		Spec: v1alpha1.ApplicationSpec{Project: "default"},
+	}
+
+	// What the autonomous agent sent, after its outbound filter.
+	fromAgent := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app",
+			Namespace: "argocd",
+			UID:       k8stypes.UID("uid-agent"),
+		},
+		Spec: v1alpha1.ApplicationSpec{Project: "other"},
+	}
+
+	mockBackend := &mocks.Application{}
+	mockBackend.On("Create", mock.Anything, mock.Anything).
+		Return(nil, k8serrors.NewAlreadyExists(schema.GroupResource{Resource: "applications"}, "my-app"))
+	mockBackend.On("Get", mock.Anything, "my-app", "argocd").Return(onReplica, nil)
+
+	var written *v1alpha1.Application
+	mockBackend.On("Update", mock.Anything, mock.AnythingOfType("*v1alpha1.Application")).
+		Run(func(args mock.Arguments) {
+			written = args.Get(1).(*v1alpha1.Application)
+		}).
+		Return(func(_ context.Context, app *v1alpha1.Application) *v1alpha1.Application { return app }, nil)
+
+	appManager, err := appmanager.NewApplicationManager(mockBackend, "argocd")
+	require.NoError(t, err)
+
+	server := createTestServer()
+	server.ctx = context.Background()
+	server.appManager = appManager
+
+	components, err := NewHAComponents(context.Background(), server)
+	require.NoError(t, err)
+
+	evSource := event.NewEventSource("test")
+	err = components.handleReplicatedEvent(&replication.ReplicatedEvent{
+		Event:     event.New(evSource.ApplicationEvent(event.SpecUpdate, fromAgent), targets.Application),
+		AgentName: "agent1",
+		Direction: replication.DirectionInbound,
+	})
+	require.NoError(t, err)
+
+	require.NotNil(t, written, "the replica should have written the application")
+	assert.Equal(t, "platform-team", written.Annotations[localKey],
+		"an annotation only the principal holds must survive an inbound replicated event")
+	assert.Equal(t, "other", written.Spec.Project, "the agent still owns the spec")
+}
+
+// TestHandleReplicatedEvent_InboundApplicationCreateIsFiltered covers the
+// replica's create path, where there is no local copy to merge against. The
+// forwarded payload is the agent's own, and an agent running an older version
+// does not filter its outbound annotations, so the replica has to drop the
+// keys the principal drops from its copy. Creating the Application with them
+// would leave them to surface on a failover.
+func TestHandleReplicatedEvent_InboundApplicationCreateIsFiltered(t *testing.T) {
+	const dropped = "argocd.argoproj.io/sync-wave"
+
+	fromAgent := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app",
+			Namespace: "argocd",
+			UID:       k8stypes.UID("uid-agent"),
+			Annotations: map[string]string{
+				dropped:                              "5",
+				common.AnnotationKeyAppSkipReconcile: "true",
+			},
+		},
+		Spec: v1alpha1.ApplicationSpec{Project: "other"},
+	}
+
+	mockBackend := &mocks.Application{}
+	// Nothing on the replica yet.
+	mockBackend.On("Get", mock.Anything, "my-app", "argocd").
+		Return(nil, k8serrors.NewNotFound(schema.GroupResource{Resource: "applications"}, "my-app"))
+
+	var created *v1alpha1.Application
+	mockBackend.On("Create", mock.Anything, mock.AnythingOfType("*v1alpha1.Application")).
+		Run(func(args mock.Arguments) {
+			created = args.Get(1).(*v1alpha1.Application)
+		}).
+		Return(func(_ context.Context, app *v1alpha1.Application) *v1alpha1.Application { return app }, nil)
+
+	appManager, err := appmanager.NewApplicationManager(mockBackend, "argocd")
+	require.NoError(t, err)
+
+	server := createTestServer()
+	server.ctx = context.Background()
+	server.appManager = appManager
+
+	components, err := NewHAComponents(context.Background(), server)
+	require.NoError(t, err)
+
+	evSource := event.NewEventSource("test")
+	err = components.handleReplicatedEvent(&replication.ReplicatedEvent{
+		Event:     event.New(evSource.ApplicationEvent(event.Create, fromAgent), targets.Application),
+		AgentName: "agent1",
+		Direction: replication.DirectionInbound,
+	})
+	require.NoError(t, err)
+
+	require.NotNil(t, created, "the replica should have created the application")
+	assert.NotContains(t, created.Annotations, dropped,
+		"an annotation the principal never establishes must not reach the replica either")
+	assert.Equal(t, "true", created.Annotations[common.AnnotationKeyAppSkipReconcile],
+		"a mirrored annotation still belongs on the replica")
+}
+
+// TestHandleReplicatedEvent_InboundApplicationSkipsWriteOnReadFailure pins
+// that a failed read of the replica's copy stops the write rather than
+// falling through to it. Update takes the annotation map it is handed as the
+// whole truth, so writing the agent's partial map without the replica's own
+// annotations merged in would delete them.
+func TestHandleReplicatedEvent_InboundApplicationSkipsWriteOnReadFailure(t *testing.T) {
+	fromAgent := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app",
+			Namespace: "argocd",
+			UID:       k8stypes.UID("uid-agent"),
+		},
+		Spec: v1alpha1.ApplicationSpec{Project: "other"},
+	}
+
+	mockBackend := &mocks.Application{}
+	mockBackend.On("Create", mock.Anything, mock.Anything).
+		Return(nil, k8serrors.NewAlreadyExists(schema.GroupResource{Resource: "applications"}, "my-app"))
+	// Not a NotFound: the replica's copy may well exist and simply could not
+	// be read, so nothing can be said about what it holds.
+	mockBackend.On("Get", mock.Anything, "my-app", "argocd").
+		Return(nil, k8serrors.NewServiceUnavailable("etcd is unavailable"))
+
+	appManager, err := appmanager.NewApplicationManager(mockBackend, "argocd")
+	require.NoError(t, err)
+
+	server := createTestServer()
+	server.ctx = context.Background()
+	server.appManager = appManager
+
+	components, err := NewHAComponents(context.Background(), server)
+	require.NoError(t, err)
+
+	evSource := event.NewEventSource("test")
+	err = components.handleReplicatedEvent(&replication.ReplicatedEvent{
+		Event:     event.New(evSource.ApplicationEvent(event.SpecUpdate, fromAgent), targets.Application),
+		AgentName: "agent1",
+		Direction: replication.DirectionInbound,
+	})
+	require.NoError(t, err, "a failed read is logged, not propagated")
+
+	mockBackend.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+}
+
+// TestHandleReplicatedEvent_InboundApplicationMergesAgainstEachAttempt pins
+// that the merge of the replica's own annotations happens against the object
+// read by the attempt that writes, not one read earlier.
+//
+// A merge computed up front would carry whatever the replica held at that
+// moment. If a controller deletes one of those annotations before the write
+// lands, the write puts it back, and a conflict retry reuses the same stale
+// map rather than looking again.
+func TestHandleReplicatedEvent_InboundApplicationMergesAgainstEachAttempt(t *testing.T) {
+	const localKey = "example.com/owner"
+
+	fromAgent := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app",
+			Namespace: "argocd",
+			UID:       k8stypes.UID("uid-agent"),
+		},
+		Spec: v1alpha1.ApplicationSpec{Project: "other"},
+	}
+
+	// What the first attempt reads: the replica still holds both annotations.
+	// They are of different classes on purpose. The merge discards an ignored
+	// key that reaches it as incoming, so that one is restored only by a merge
+	// against the earlier read; the preserved key is taken from incoming, so it
+	// is restored by a retry that reuses the previous attempt's result. One
+	// test covers both only if it carries one of each.
+	before := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "my-app", Namespace: "argocd", UID: k8stypes.UID("uid-replica"),
+			ResourceVersion: "1",
+			Annotations: map[string]string{
+				localKey:                   "platform-team",
+				manager.NotifiedAnnotation: "sent",
+			},
+		},
+	}
+	// What the retry reads, after a controller deleted them.
+	after := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "my-app", Namespace: "argocd", UID: k8stypes.UID("uid-replica"),
+			ResourceVersion: "2",
+		},
+	}
+
+	mockBackend := &mocks.Application{}
+	mockBackend.On("Create", mock.Anything, mock.Anything).
+		Return(nil, k8serrors.NewAlreadyExists(schema.GroupResource{Resource: "applications"}, "my-app"))
+	mockBackend.On("Get", mock.Anything, "my-app", "argocd").Return(before, nil).Once()
+	mockBackend.On("Get", mock.Anything, "my-app", "argocd").Return(after, nil).Once()
+
+	var written *v1alpha1.Application
+	attempts := 0
+	mockBackend.On("Update", mock.Anything, mock.AnythingOfType("*v1alpha1.Application")).
+		Run(func(args mock.Arguments) {
+			attempts++
+			written = args.Get(1).(*v1alpha1.Application)
+		}).
+		Return(func(_ context.Context, app *v1alpha1.Application) *v1alpha1.Application {
+			if attempts == 1 {
+				return nil
+			}
+			return app
+		}, func(_ context.Context, _ *v1alpha1.Application) error {
+			if attempts == 1 {
+				return k8serrors.NewConflict(schema.GroupResource{Resource: "applications"}, "my-app", nil)
+			}
+			return nil
+		})
+
+	appManager, err := appmanager.NewApplicationManager(mockBackend, "argocd")
+	require.NoError(t, err)
+
+	server := createTestServer()
+	server.ctx = context.Background()
+	server.appManager = appManager
+
+	components, err := NewHAComponents(context.Background(), server)
+	require.NoError(t, err)
+
+	evSource := event.NewEventSource("test")
+	err = components.handleReplicatedEvent(&replication.ReplicatedEvent{
+		Event:     event.New(evSource.ApplicationEvent(event.SpecUpdate, fromAgent), targets.Application),
+		AgentName: "agent1",
+		Direction: replication.DirectionInbound,
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, 2, attempts, "the conflict should have been retried")
+	require.NotNil(t, written)
+	assert.NotContains(t, written.Annotations, localKey,
+		"the retry must merge against the object it read, not undo a deletion it never saw")
+	assert.NotContains(t, written.Annotations, manager.NotifiedAnnotation,
+		"the retry must start from the payload as it arrived, not from what the previous attempt merged")
+	assert.Equal(t, "2", written.ResourceVersion, "the retry writes against the version it read")
+}
+
+// TestHandleReplicatedEvent_InboundApplicationPinsOneAllowList pins that the
+// filter and the merge see the same allow list. The filter strips a key the
+// list does not cover; if a reload then made the merge call that key mirrored,
+// the merge would read its absence from the payload as a deletion and drop the
+// replica's value — which either list on its own would have kept.
+func TestHandleReplicatedEvent_InboundApplicationPinsOneAllowList(t *testing.T) {
+	const localKey = "example.com/owner"
+
+	fromAgent := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "my-app", Namespace: "argocd", UID: k8stypes.UID("uid-agent"),
+			Annotations: map[string]string{localKey: "agent-value"},
+		},
+		Spec: v1alpha1.ApplicationSpec{Project: "other"},
+	}
+	onReplica := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "my-app", Namespace: "argocd", UID: k8stypes.UID("uid-replica"),
+			ResourceVersion: "1",
+			Annotations:     map[string]string{localKey: "replica-value"},
+		},
+	}
+
+	filter := manager.NewAnnotationFilter(nil)
+
+	mockBackend := &mocks.Application{}
+	mockBackend.On("Create", mock.Anything, mock.Anything).
+		Return(nil, k8serrors.NewAlreadyExists(schema.GroupResource{Resource: "applications"}, "my-app"))
+	// Upsert reads between the filter and the merge, so widening the list here
+	// lands exactly in the window the two calls used to disagree over.
+	mockBackend.On("Get", mock.Anything, "my-app", "argocd").
+		Run(func(mock.Arguments) { filter.SetAllowList([]string{"example.com/*"}) }).
+		Return(onReplica, nil).Once()
+
+	var written *v1alpha1.Application
+	mockBackend.On("Update", mock.Anything, mock.AnythingOfType("*v1alpha1.Application")).
+		Run(func(args mock.Arguments) { written = args.Get(1).(*v1alpha1.Application) }).
+		Return(func(_ context.Context, app *v1alpha1.Application) *v1alpha1.Application { return app }, nil)
+
+	appManager, err := appmanager.NewApplicationManager(mockBackend, "argocd",
+		appmanager.WithAnnotationFilter(filter))
+	require.NoError(t, err)
+
+	server := createTestServer()
+	server.ctx = context.Background()
+	server.appManager = appManager
+
+	components, err := NewHAComponents(context.Background(), server)
+	require.NoError(t, err)
+
+	evSource := event.NewEventSource("test")
+	err = components.handleReplicatedEvent(&replication.ReplicatedEvent{
+		Event:     event.New(evSource.ApplicationEvent(event.SpecUpdate, fromAgent), targets.Application),
+		AgentName: "agent1",
+		Direction: replication.DirectionInbound,
+	})
+	require.NoError(t, err)
+
+	require.NotNil(t, written)
+	assert.Equal(t, "replica-value", written.Annotations[localKey],
+		"a list reloaded mid-event must not delete a value the filter had already stripped")
+}
+
+// TestHandleReplicatedEvent_InboundApplicationTakesSourceUIDFromEvent pins
+// which side owns the source UID on the replica.
+//
+// It names the agent-side Application the event came from, so the event is
+// the authority on it. A value already on the replica can be left over from
+// an earlier failover, where the local ApplicationSet created the
+// Application and stamped a UID of its own, and promoting a replica that
+// still holds it would carry that stale identity forward. Annotations the
+// replica genuinely owns, such as the notified marker, are still preserved.
+func TestHandleReplicatedEvent_InboundApplicationTakesSourceUIDFromEvent(t *testing.T) {
+	onReplica := &v1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "my-app", Namespace: "argocd", UID: k8stypes.UID("uid-replica"),
+			ResourceVersion: "1",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "replica-stale",
+				manager.NotifiedAnnotation:  "yes",
+				"example.com/owner":         "platform-team",
+			},
+		},
+	}
+
+	write := func(t *testing.T, fromAgent *v1alpha1.Application) *v1alpha1.Application {
+		t.Helper()
+		mockBackend := &mocks.Application{}
+		mockBackend.On("Create", mock.Anything, mock.Anything).
+			Return(nil, k8serrors.NewAlreadyExists(schema.GroupResource{Resource: "applications"}, "my-app"))
+		mockBackend.On("Get", mock.Anything, "my-app", "argocd").Return(onReplica, nil)
+
+		var written *v1alpha1.Application
+		mockBackend.On("Update", mock.Anything, mock.AnythingOfType("*v1alpha1.Application")).
+			Run(func(args mock.Arguments) { written = args.Get(1).(*v1alpha1.Application) }).
+			Return(func(_ context.Context, app *v1alpha1.Application) *v1alpha1.Application { return app }, nil)
+
+		appManager, err := appmanager.NewApplicationManager(mockBackend, "argocd")
+		require.NoError(t, err)
+		server := createTestServer()
+		server.ctx = context.Background()
+		server.appManager = appManager
+		components, err := NewHAComponents(context.Background(), server)
+		require.NoError(t, err)
+
+		evSource := event.NewEventSource("test")
+		require.NoError(t, components.handleReplicatedEvent(&replication.ReplicatedEvent{
+			Event:     event.New(evSource.ApplicationEvent(event.SpecUpdate, fromAgent), targets.Application),
+			AgentName: "agent1",
+			Direction: replication.DirectionInbound,
+		}))
+		require.NotNil(t, written)
+		return written
+	}
+
+	t.Run("the event's source UID replaces a stale one on the replica", func(t *testing.T) {
+		written := write(t, &v1alpha1.Application{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "my-app", Namespace: "argocd", UID: k8stypes.UID("uid-agent"),
+				Annotations: map[string]string{manager.SourceUIDAnnotation: "agent-current"},
+			},
+		})
+		assert.Equal(t, "agent-current", written.Annotations[manager.SourceUIDAnnotation],
+			"the event names the agent-side Application; the replica's own value may predate a failover")
+		assert.Equal(t, "yes", written.Annotations[manager.NotifiedAnnotation],
+			"an annotation the replica genuinely owns is still preserved")
+		assert.Equal(t, "platform-team", written.Annotations["example.com/owner"],
+			"and so is one only the replica holds")
+	})
+
+	t.Run("an event carrying none falls back to the agent object's UID", func(t *testing.T) {
+		// Create stamps the source UID from the object's own UID when the
+		// event does not name one, and Upsert runs it before this merge. That
+		// is still the agent's identity, so the replica's own value does not
+		// come back into play.
+		written := write(t, &v1alpha1.Application{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "my-app", Namespace: "argocd", UID: k8stypes.UID("uid-agent"),
+			},
+		})
+		assert.Equal(t, "uid-agent", written.Annotations[manager.SourceUIDAnnotation])
+		assert.Equal(t, "yes", written.Annotations[manager.NotifiedAnnotation],
+			"the replica's own annotations survive either way")
+	})
+}

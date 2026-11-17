@@ -18,7 +18,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -75,6 +78,12 @@ type ApplicationManager struct {
 	// destinationBasedMapping enables destination-based mapping mode where
 	// applications are stored in their original namespace rather than the agent's namespace.
 	destinationBasedMapping bool
+
+	// annotationFilter decides which annotations an update coming from the peer
+	// is allowed to establish, update or remove on the local copy. It is never
+	// nil after NewApplicationManager; a manager built without an explicit
+	// filter gets one with an empty allow list.
+	annotationFilter *manager.AnnotationFilter
 }
 
 // ApplicationManagerOption is a callback function to set an option to the Application
@@ -115,6 +124,14 @@ func WithDestinationBasedMapping(enabled bool) ApplicationManagerOption {
 	}
 }
 
+// WithAnnotationFilter sets the annotation filter used to decide which
+// annotations an incoming update may establish on the local Application.
+func WithAnnotationFilter(f *manager.AnnotationFilter) ApplicationManagerOption {
+	return func(m *ApplicationManager) {
+		m.annotationFilter = f
+	}
+}
+
 // NewApplicationManager initializes and returns a new Manager with the given backend and
 // options.
 func NewApplicationManager(be backend.Application, namespace string, opts ...ApplicationManagerOption) (*ApplicationManager, error) {
@@ -126,6 +143,9 @@ func NewApplicationManager(be backend.Application, namespace string, opts ...App
 	m.ObservedResources = manager.NewObservedResources()
 	m.ManagedResources = manager.NewManagedResources()
 	m.namespace = namespace
+	if m.annotationFilter == nil {
+		m.annotationFilter = manager.NewAnnotationFilter(nil)
+	}
 
 	if m.role == manager.ManagerRolePrincipal && m.mode != manager.ManagerModeUnset {
 		return nil, fmt.Errorf("mode should be unset when role is principal")
@@ -206,7 +226,16 @@ func (m *ApplicationManager) CreateWithPrincipalUID(ctx context.Context, app *v1
 
 // Upsert creates the application or updates it if it already exists.
 // Used by HA replication to write resources to the replica cluster.
-func (m *ApplicationManager) Upsert(ctx context.Context, app *v1alpha1.Application) (*v1alpha1.Application, error) {
+//
+// onExisting, when given, is called on every update attempt with the object
+// just read from the cluster and the payload that is about to be written. A
+// caller whose payload is only part of the truth — an agent event, whose
+// annotation map has been through that agent's outbound filter — uses it to
+// combine the two. Running it inside the retry is what keeps it working from
+// the object as it is now: a merge computed before the read would restore a
+// value another writer has since deleted, and would be reused unchanged by
+// every retry.
+func (m *ApplicationManager) Upsert(ctx context.Context, app *v1alpha1.Application, onExisting ...func(existing, incoming *v1alpha1.Application)) (*v1alpha1.Application, error) {
 	created, err := m.Create(ctx, app, true)
 	if err == nil {
 		return created, nil
@@ -214,29 +243,47 @@ func (m *ApplicationManager) Upsert(ctx context.Context, app *v1alpha1.Applicati
 	if !errors.IsAlreadyExists(err) {
 		return nil, err
 	}
+
+	// The payload as it arrived. Each attempt starts from a copy of it, so
+	// that what one attempt merged in from the cluster is not mistaken by the
+	// next for something the peer sent.
+	incoming := app.DeepCopy()
+
+	// Each attempt has to read the live object, as update does. The backend
+	// otherwise serves this from the informer, whose copy does not advance
+	// just because a conflict says it is behind, so every retry would resend
+	// the same stale resourceVersion and the budget would run out.
+	ctxForUpdate := context.WithValue(ctx, backend.ForUpdateContextKey, true)
+
 	var originalOnCluster *v1alpha1.Application
 	var updated *v1alpha1.Application
 	err = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
 		var ierr error
-		originalOnCluster, ierr = m.applicationBackend.Get(ctx, app.Name, app.Namespace)
+		originalOnCluster, ierr = m.applicationBackend.Get(ctxForUpdate, app.Name, app.Namespace)
 		if ierr != nil {
 			return fmt.Errorf("get existing application for upsert: %w", ierr)
+		}
+		attempt := incoming.DeepCopy()
+		for _, merge := range onExisting {
+			if merge != nil {
+				merge(originalOnCluster, attempt)
+			}
 		}
 		// UID must match the replica's existing object — the primary and replica
 		// assign different UIDs to the same-named resource. Without this, etcd
 		// rejects the update with a storage precondition error (Code 4).
-		app.ResourceVersion = originalOnCluster.ResourceVersion
-		app.UID = originalOnCluster.UID
+		attempt.ResourceVersion = originalOnCluster.ResourceVersion
+		attempt.UID = originalOnCluster.UID
 		// Do NOT preserve the existing source-uid here. Create() already stamped
 		// source-uid = primary's UID before the AlreadyExists error. Preserving
 		// the existing value would allow a stale/wrong source-uid (e.g. from a
 		// previous failover where the AppSet created the app with a replica UID)
 		// to permanently override the correct primary UID from the snapshot.
 		if m.role == manager.ManagerRolePrincipal {
-			app.Operation = nil
-			stampLastUpdated(app)
+			attempt.Operation = nil
+			stampLastUpdated(attempt)
 		}
-		updated, ierr = m.applicationBackend.Update(ctx, app)
+		updated, ierr = m.applicationBackend.Update(ctx, attempt)
 		return ierr
 	})
 	if err != nil {
@@ -285,9 +332,10 @@ func applyManagedIdentity(existing, incoming *v1alpha1.Application, identity Man
 	if incoming.Annotations == nil {
 		incoming.Annotations = make(map[string]string)
 	}
-	if v, ok := existing.Annotations["argocd.argoproj.io/refresh"]; ok {
-		incoming.Annotations["argocd.argoproj.io/refresh"] = v
-	}
+	// Trigger annotations are settled by applyPeerAnnotations, which runs
+	// first: a request the principal is making now wins, one the agent still
+	// holds is retained otherwise. Copying the agent's value back over that
+	// result would drop the new request.
 
 	resolved := resolveManagedIdentity(existing, incoming, identity)
 	if resolved.SourceUID != "" {
@@ -305,7 +353,7 @@ func applyManagedIdentity(existing, incoming *v1alpha1.Application, identity Man
 // and any operation field of the incoming application. A possibly existing
 // refresh annotation on the agent's app will be retained, because it will be
 // removed by the agent's application controller.
-func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1alpha1.Application, identity ManagedIdentity) (*v1alpha1.Application, error) {
+func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1alpha1.Application, identity ManagedIdentity, pinnedPolicy ...*manager.AnnotationPolicy) (*v1alpha1.Application, error) {
 	logCtx := log().WithFields(logrus.Fields{
 		"component":       "UpdateManaged",
 		"application":     incoming.QualifiedName(),
@@ -321,8 +369,13 @@ func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1a
 	}
 
 	deletionTimestampChanged := false
+	policy := m.effectivePolicy(pinnedPolicy)
 
 	updated, originalOnCluster, err := m.update(ctx, m.allowUpsert, incoming, func(existing, incoming *v1alpha1.Application) {
+		// The principal is the source of truth here, but only for the
+		// annotations it is allowed to own. Anything set locally on the agent
+		// survives this update.
+		m.applyPeerAnnotations(policy, existing, incoming, false)
 		applyManagedIdentity(existing, incoming, identity)
 		existing.Annotations = incoming.Annotations
 		existing.Labels = incoming.Labels
@@ -334,26 +387,29 @@ func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1a
 			deletionTimestampChanged = true
 		}
 	}, func(existing, incoming *v1alpha1.Application) (jsondiff.Patch, error) {
+		m.applyPeerAnnotations(policy, existing, incoming, false)
 		applyManagedIdentity(existing, incoming, identity)
 
 		if incoming.DeletionTimestamp != nil && existing.DeletionTimestamp == nil {
 			deletionTimestampChanged = true
 		}
 
+		// Annotations are left out of the diff and patched key by key below:
+		// diffing the map lets it collapse into a single add or remove of
+		// /metadata/annotations, which would carry away whatever another
+		// writer put there between the read and the patch. See annotationPatch.
 		target := &v1alpha1.Application{
 			ObjectMeta: v1.ObjectMeta{
-				Annotations: incoming.Annotations,
-				Labels:      incoming.Labels,
-				Finalizers:  incoming.Finalizers,
+				Labels:     incoming.Labels,
+				Finalizers: incoming.Finalizers,
 			},
 			Spec:      incoming.Spec,
 			Operation: operationToUse(existing, incoming),
 		}
 		source := &v1alpha1.Application{
 			ObjectMeta: v1.ObjectMeta{
-				Annotations: existing.Annotations,
-				Labels:      existing.Labels,
-				Finalizers:  existing.Finalizers,
+				Labels:     existing.Labels,
+				Finalizers: existing.Finalizers,
 			},
 			Spec:      existing.Spec,
 			Operation: existing.Operation,
@@ -362,7 +418,7 @@ func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1a
 		if err != nil {
 			return nil, err
 		}
-		return patch, err
+		return append(annotationPatch(existing, incoming.Annotations), patch...), nil
 	})
 	if err == nil {
 		if updated.Generation > 1 {
@@ -485,13 +541,263 @@ func preservePrincipalAnnotations(existing, incoming *v1alpha1.Application) {
 	}
 }
 
+// PinnedAutonomousAnnotations pins the allow list in effect now and returns
+// the two steps an inbound event from an autonomous agent takes against it:
+// filter, which drops what may never be established on this cluster, and
+// merge, which Upsert runs against the copy already there inside its retry.
+//
+// They are handed out together because they have to agree. A list reloaded
+// between them would let filter strip a key merge then treats as mirrored,
+// deleting a local value that either list on its own would have kept.
+func (m *ApplicationManager) PinnedAutonomousAnnotations() (
+	filter func(app *v1alpha1.Application),
+	merge func(existing, incoming *v1alpha1.Application),
+) {
+	policy := m.annotationFilter.Policy()
+
+	return func(app *v1alpha1.Application) {
+			filterAnnotations(policy, app)
+		},
+		func(existing, incoming *v1alpha1.Application) {
+			m.mergeAutonomousAnnotations(policy, existing, incoming)
+		}
+}
+
+// mergeAutonomousAnnotations rewrites incoming.Annotations to the set the
+// principal keeps for an Application an autonomous agent owns, given the copy
+// already on the cluster.
+//
+// It is the annotation half of UpdateAutonomousApp, reached through
+// PinnedAutonomousAnnotations by the HA replica, which writes a replicated
+// agent event with Upsert and would otherwise take that agent-filtered map
+// as the whole truth.
+//
+// The source UID is the exception. It names the agent-side Application the
+// event came from, so the event is the authority on it: a value already on
+// the replica may be left from an earlier failover, where the local
+// ApplicationSet created the Application and stamped a UID of its own. Upsert
+// declines to carry the existing value over for that same reason, and its
+// Create supplies the object's own UID when the event names none.
+func (m *ApplicationManager) mergeAutonomousAnnotations(policy *manager.AnnotationPolicy, existing, incoming *v1alpha1.Application) {
+	sourceUID, fromEvent := incoming.Annotations[manager.SourceUIDAnnotation]
+
+	m.applyPeerAnnotations(policy, existing, incoming, true)
+	preservePrincipalAnnotations(existing, incoming)
+
+	if fromEvent {
+		incoming.Annotations[manager.SourceUIDAnnotation] = sourceUID
+	}
+}
+
+// effectivePolicy returns the policy a write should classify annotations
+// with: the one the caller pinned, or failing that the one in effect now.
+//
+// A revert pins one. It decides what the source of truth still owns against
+// the policy its cached snapshot was taken under, and the write has to reach
+// the same verdict: classifying afresh would let the write govern a key the
+// revert had just decided it could not speak for.
+func (m *ApplicationManager) effectivePolicy(pinned []*manager.AnnotationPolicy) *manager.AnnotationPolicy {
+	for _, p := range pinned {
+		if p != nil {
+			return p
+		}
+	}
+	return m.annotationFilter.Policy()
+}
+
+// applyPeerAnnotations rewrites incoming.Annotations to the set that should end
+// up on the local copy of the application, given what arrived from the peer.
+//
+// Annotations the source of truth owns are taken from the peer, including their
+// removal; annotations argocd-agent owns are carried over; everything else on
+// the local object is left alone and everything else on the incoming object is
+// discarded. See the annotation classification in internal/manager for detail.
+//
+// sotOwnsTriggers must be set when the peer is the source of truth for the
+// trigger annotations (refresh and its timestamp). The generic
+// merge deliberately never deletes a preserved key, but a trigger is consumed
+// and removed by whichever application controller acts on it, and that removal
+// has to reach the other side. Without this, a consumed trigger would stick to
+// the peer's copy for ever.
+func (m *ApplicationManager) applyPeerAnnotations(policy *manager.AnnotationPolicy, existing, incoming *v1alpha1.Application, sotOwnsTriggers bool) {
+	present := make(map[string]bool, len(manager.TriggerAnnotations))
+	for _, key := range manager.TriggerAnnotations {
+		_, present[key] = incoming.Annotations[key]
+	}
+
+	incoming.Annotations = policy.Merge(existing.Annotations, incoming.Annotations)
+
+	if !sotOwnsTriggers {
+		return
+	}
+	for _, key := range manager.TriggerAnnotations {
+		if !present[key] {
+			delete(incoming.Annotations, key)
+		}
+	}
+}
+
+// syncedTriggerAnnotations returns the local object's annotations with the
+// peer's trigger annotations applied, leaving every other annotation alone.
+// The result is nil when empty, so an object without annotations does not
+// gain a map it does not need.
+//
+// peerRequests says which end of the trigger lifecycle the peer is on.
+//
+// When set, the peer originates requests: a trigger it carries replaces what
+// is stored, and one it omits says nothing, so a stored request survives.
+//
+// When clear, the peer consumes them — its application controller acts on a
+// trigger and then removes it — so an omitted trigger has been consumed and
+// clears the stored request. One it still carries is an echo of a request
+// made here, never a newer one, and is written only when nothing is stored:
+// otherwise a report built before a second request landed would put the
+// refresh=normal the peer was holding back over a stored refresh=hard.
+func syncedTriggerAnnotations(existing, incoming map[string]string, peerRequests bool) map[string]string {
+	out := make(map[string]string, len(existing)+len(manager.TriggerAnnotations))
+	maps.Copy(out, existing)
+
+	for _, key := range manager.TriggerAnnotations {
+		value, ok := incoming[key]
+		if !ok {
+			if !peerRequests {
+				delete(out, key)
+			}
+			continue
+		}
+		if _, stored := out[key]; stored && !peerRequests {
+			continue
+		}
+		out[key] = value
+	}
+
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// annotationKeyPathPrefix is the JSON Pointer prefix of an operation that
+// addresses one annotation key, as opposed to the map as a whole.
+const annotationKeyPathPrefix = "/metadata/annotations/"
+
+// annotationPatchPathEscaper escapes an annotation key as an RFC 6901 JSON
+// Pointer reference token.
+var annotationPatchPathEscaper = strings.NewReplacer("~", "~0", "/", "~1")
+
+// annotationPatch returns the JSON Patch operations that turn the annotations
+// currently on existing into want.
+//
+// Operations address individual keys. Diffing the map as a whole collapses
+// into a single remove of /metadata/annotations once the result is empty,
+// which also deletes anything written between the read and the patch: a JSON
+// Patch carries no precondition, so that write does not conflict and
+// RetryOnConflict never retries it.
+//
+// An application with no annotations cannot be patched key by key, because
+// JSON Patch will not add a key to a map that does not exist. That one case
+// has to create the map, which replaces whatever is there, so it is guarded
+// by a test on the resourceVersion that was read. Another writer creating the
+// map first changes that version and the whole patch is rejected; update
+// rereads and builds a key-level patch on the next attempt.
+//
+// The converse needs no precondition here: if another writer takes the map
+// away, the key-level operations address a path that is gone and the server
+// rejects them, which update also rereads and rebuilds. See shouldRetry.
+func annotationPatch(existing *v1alpha1.Application, want map[string]string) jsondiff.Patch {
+	if len(existing.Annotations) == 0 {
+		if len(want) == 0 {
+			return nil
+		}
+		add := jsondiff.Operation{
+			Type:  jsondiff.OperationAdd,
+			Path:  "/metadata/annotations",
+			Value: want,
+		}
+		if existing.ResourceVersion == "" {
+			// Nothing to assert: the field is omitted from the JSON when it is
+			// empty, so the test would fail outright. Only a synthetic object
+			// gets here; a real one always carries a version.
+			return jsondiff.Patch{add}
+		}
+		return jsondiff.Patch{
+			{
+				Type:  jsondiff.OperationTest,
+				Path:  "/metadata/resourceVersion",
+				Value: existing.ResourceVersion,
+			},
+			add,
+		}
+	}
+
+	current := existing.Annotations
+
+	// The keys are visited in order so that the patch is deterministic, which
+	// keeps it comparable in tests and in logs.
+	keys := make([]string, 0, len(current)+len(want))
+	for k := range current {
+		keys = append(keys, k)
+	}
+	for k := range want {
+		if _, ok := current[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+
+	var patch jsondiff.Patch
+	for _, k := range keys {
+		path := annotationKeyPathPrefix + annotationPatchPathEscaper.Replace(k)
+		newValue, keep := want[k]
+		oldValue, had := current[k]
+		switch {
+		case !keep:
+			patch = append(patch, jsondiff.Operation{Type: jsondiff.OperationRemove, Path: path})
+		case !had:
+			patch = append(patch, jsondiff.Operation{Type: jsondiff.OperationAdd, Path: path, Value: newValue})
+		case oldValue != newValue:
+			patch = append(patch, jsondiff.Operation{Type: jsondiff.OperationReplace, Path: path, Value: newValue})
+		}
+	}
+	return patch
+}
+
+// FilterIncomingAnnotations drops the annotations that must never be
+// established on the local copy of an application that arrived from the peer.
+//
+// This is applied at the inbound event boundary rather than inside Create,
+// because Create is also used to recreate a locally deleted application from
+// the object on this cluster: filtering there would delete the peer's own
+// annotations as a side effect of a revert.
+// It takes the same optional pinned policy as the write that follows it. An
+// event is filtered on arrival and merged some way further on, and a list
+// reloaded in between would let the filter strip a key the merge then calls
+// mirrored, reading its absence as a deletion of the local value.
+func (m *ApplicationManager) FilterIncomingAnnotations(app *v1alpha1.Application, pinnedPolicy ...*manager.AnnotationPolicy) {
+	filterAnnotations(m.effectivePolicy(pinnedPolicy), app)
+}
+
+// AnnotationPolicy returns the allow list in effect now, to pin across the
+// several steps of handling one event. Hand it to each of them so that a
+// reload cannot leave two of them disagreeing over a key.
+func (m *ApplicationManager) AnnotationPolicy() *manager.AnnotationPolicy {
+	return m.annotationFilter.Policy()
+}
+
+func filterAnnotations(policy *manager.AnnotationPolicy, app *v1alpha1.Application) {
+	if app == nil {
+		return
+	}
+	app.Annotations = policy.Outbound(app.Annotations)
+}
+
 // UpdateAutonomousApp updates the Application resource on the control plane side
 // when the agent is in autonomous mode. It will update changes to .spec and
 // .status fields along with syncing labels and annotations.
 //
 // This method is usually only executed by the control plane for updates that
 // are received by agents in autonomous mode.
-func (m *ApplicationManager) UpdateAutonomousApp(ctx context.Context, namespace string, incoming *v1alpha1.Application) (*v1alpha1.Application, error) {
+func (m *ApplicationManager) UpdateAutonomousApp(ctx context.Context, namespace string, incoming *v1alpha1.Application, pinnedPolicy ...*manager.AnnotationPolicy) (*v1alpha1.Application, error) {
 	logCtx := log().WithFields(logrus.Fields{
 		"component":       "UpdateAutonomous",
 		"application":     incoming.QualifiedName(),
@@ -504,8 +810,14 @@ func (m *ApplicationManager) UpdateAutonomousApp(ctx context.Context, namespace 
 	} else {
 		return nil, fmt.Errorf("UpdateAutonomousApp should only be called from principal")
 	}
+	policy := m.effectivePolicy(pinnedPolicy)
 
 	updated, originalOnCluster, err := m.update(ctx, true, incoming, func(existing, incoming *v1alpha1.Application) {
+		// The autonomous agent is the source of truth, including for the
+		// refresh annotation: its application controller removes the
+		// annotation once it has refreshed, and that removal must land on the
+		// principal rather than leaving a refresh stuck here for ever.
+		m.applyPeerAnnotations(policy, existing, incoming, true)
 		preservePrincipalAnnotations(existing, incoming)
 
 		existing.Annotations = incoming.Annotations
@@ -522,13 +834,20 @@ func (m *ApplicationManager) UpdateAutonomousApp(ctx context.Context, namespace 
 		existing.Operation = incoming.Operation.DeepCopy()
 		logCtx.Infof("Updating")
 	}, func(existing, incoming *v1alpha1.Application) (jsondiff.Patch, error) {
+		m.applyPeerAnnotations(policy, existing, incoming, true)
 		preservePrincipalAnnotations(existing, incoming)
 
+		// Annotations are left out of the diff and patched key by key below.
+		// Carrying them here reported only the keys that actually changed,
+		// which is what stopped an annotation set on the principal from being
+		// silently dropped, but the map can still collapse into a single add
+		// or remove of /metadata/annotations and take a concurrent writer's
+		// key with it. annotationPatch gives the same per-key result and
+		// guards the one case that has to create the map.
 		target := &v1alpha1.Application{
 			ObjectMeta: v1.ObjectMeta{
-				Labels:      incoming.Labels,
-				Annotations: incoming.Annotations,
-				Finalizers:  incoming.Finalizers,
+				Labels:     incoming.Labels,
+				Finalizers: incoming.Finalizers,
 			},
 			Spec:      incoming.Spec,
 			Status:    incoming.Status,
@@ -552,7 +871,7 @@ func (m *ApplicationManager) UpdateAutonomousApp(ctx context.Context, namespace 
 		if err != nil {
 			return nil, err
 		}
-		return patch, nil
+		return append(annotationPatch(existing, incoming.Annotations), patch...), nil
 	})
 	if err == nil {
 		if err := m.IgnoreChange(updated.QualifiedName(), updated.ResourceVersion); err != nil {
@@ -587,14 +906,22 @@ func (m *ApplicationManager) UpdateStatus(ctx context.Context, namespace string,
 	}
 
 	updated, originalOnCluster, err := m.update(ctx, false, incoming, func(existing, incoming *v1alpha1.Application) {
-		preservePrincipalAnnotations(existing, incoming)
-		existing.Annotations = incoming.Annotations
+		// The principal owns a managed application's annotations, so a status
+		// update coming back from the agent must not establish them here. Only
+		// the triggers cross, because the agent's application controller is
+		// what consumes and removes them. This mirrors the patch transformer
+		// below, which works from the same helper.
+		existing.Annotations = syncedTriggerAnnotations(existing.Annotations, incoming.Annotations, false)
 		existing.Labels = incoming.Labels
 		existing.Status = *incoming.Status.DeepCopy()
 		existing.Operation = incoming.Operation
 	}, func(existing, incoming *v1alpha1.Application) (jsondiff.Patch, error) {
-		refresh, incomingRefresh := incoming.Annotations["argocd.argoproj.io/refresh"]
-		_, existingRefresh := existing.Annotations["argocd.argoproj.io/refresh"]
+		// The principal owns a managed application's annotations, so only the
+		// trigger annotations may cross back from the agent: the agent's
+		// application controller is what consumes and removes them, and that
+		// has to be reflected here.
+		triggers := syncedTriggerAnnotations(existing.Annotations, incoming.Annotations, false)
+
 		target := &v1alpha1.Application{
 			Status:    incoming.Status,
 			Operation: incoming.Operation,
@@ -607,21 +934,10 @@ func (m *ApplicationManager) UpdateStatus(ctx context.Context, namespace string,
 		if err != nil {
 			return nil, err
 		}
-
-		// If the incoming app doesn't have the refresh annotation set, we need
-		// to make sure that we remove it from the version stored on the server
-		// as well.
-		if existingRefresh && !incomingRefresh {
-			patch = append(patch, jsondiff.Operation{Type: "remove", Path: "/metadata/annotations/argocd.argoproj.io~1refresh"})
-		} else if !existingRefresh && incomingRefresh {
-			if len(existing.Annotations) == 0 {
-				// An add below /metadata/annotations is rejected when the
-				// application has no annotations, so the map is added instead.
-				patch = append(patch, jsondiff.Operation{Type: "add", Path: "/metadata/annotations", Value: map[string]string{"argocd.argoproj.io/refresh": refresh}})
-			} else {
-				patch = append(patch, jsondiff.Operation{Type: "add", Path: "/metadata/annotations/argocd.argoproj.io~1refresh", Value: refresh})
-			}
-		}
+		// The annotations are patched key by key rather than diffed as a map,
+		// so that consuming a trigger cannot take an unrelated annotation with
+		// it. See annotationPatch.
+		patch = append(annotationPatch(existing, triggers), patch...)
 
 		// If there is no status yet on our application (this happens when the
 		// application was just created), we need to make sure to initialize
@@ -661,31 +977,32 @@ func (m *ApplicationManager) UpdateOperation(ctx context.Context, incoming *v1al
 	}
 
 	updated, originalOnCluster, err := m.update(ctx, false, incoming, func(existing, incoming *v1alpha1.Application) {
-		existing.Annotations = incoming.Annotations
+		// The autonomous agent holds the leading version of this application,
+		// so an update from the principal may deliver an operation and a
+		// refresh request but must not rewrite the agent's annotations.
+		existing.Annotations = syncedTriggerAnnotations(existing.Annotations, incoming.Annotations, true)
 		existing.Labels = incoming.Labels
 		existing.Operation = operationToUse(existing, incoming)
 		existing.Status = *incoming.Status.DeepCopy()
 	}, func(existing, incoming *v1alpha1.Application) (jsondiff.Patch, error) {
-		annotations := make(map[string]string)
-		for k, v := range incoming.Annotations {
-			if k != "argocd.argoproj.io/refresh" {
-				annotations[k] = v
-			}
+		// The agent owns its own annotations; the principal may only deliver
+		// trigger requests, i.e. a refresh. The same helper as the update
+		// path above, so the two cannot drift apart.
+		triggers := syncedTriggerAnnotations(existing.Annotations, incoming.Annotations, true)
+
+		// Annotations are patched key by key rather than diffed as part of
+		// the object: an application with none at all has to have the map
+		// created, and annotationPatch guards that against another writer
+		// having created it since the read. See annotationPatch.
+		patch, err := jsondiff.Compare(
+			&v1alpha1.Application{Operation: existing.Operation},
+			&v1alpha1.Application{Operation: operationToUse(existing, incoming)},
+			jsondiff.SkipCompact(),
+		)
+		if err != nil {
+			return nil, err
 		}
-		target := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: incoming.Annotations,
-			},
-			Operation: operationToUse(existing, incoming),
-		}
-		source := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: annotations,
-			},
-			Operation: existing.Operation,
-		}
-		patch, err := jsondiff.Compare(source, target, jsondiff.SkipCompact())
-		return patch, err
+		return append(annotationPatch(existing, triggers), patch...), nil
 	})
 	if err == nil {
 		if err := m.IgnoreChange(updated.QualifiedName(), updated.ResourceVersion); err != nil {
@@ -848,30 +1165,76 @@ func (m *ApplicationManager) update(ctx context.Context, upsert bool, incoming *
 	ctxForUpdate := context.WithValue(ctx, backend.ForUpdateContextKey, true)
 
 	var originalOnCluster *v1alpha1.Application
-	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+
+	// Two kinds of patch the server rejects as invalid rather than as a
+	// conflict, both of which mean the object moved under the read:
+	//
+	//   - one carrying a test operation, whose precondition no longer holds;
+	//   - one addressing an annotation key another writer has since removed,
+	//     or whose map that writer emptied. JSON Patch will not address a
+	//     path that is absent, and these patches do remove keys: a consumed
+	//     trigger, or a mirrored annotation the source of truth deleted.
+	//
+	// Rereading and rebuilding is the same answer a conflict gets, so retry
+	// those too. A patch that asserts nothing and addresses no annotation key
+	// still fails on the first rejection rather than on the fourth.
+	//
+	// Only the first of the two says so on its own: a precondition can fail
+	// for no other reason. An annotation key is also on every patch that
+	// stamps last-updated, so a request the server would reject whatever it
+	// read has one too. That case is told apart below, by asking whether the
+	// object moved at all.
+	patchRetryable := false
+	shouldRetry := func(err error) bool {
+		return errors.IsConflict(err) || (patchRetryable && errors.IsInvalid(err))
+	}
+
+	err := retry.OnError(retry.DefaultBackoff, shouldRetry, func() error {
+		patchRetryable = false
+		precondition := false
 		existing, ierr := m.applicationBackend.Get(ctxForUpdate, incoming.Name, incoming.Namespace)
 		if ierr != nil {
 			if errors.IsNotFound(ierr) && upsert {
-				updated, ierr = m.Create(ctx, incoming, true)
+				updated, ierr = m.Create(ctx, incoming.DeepCopy(), true)
 				return ierr
 			} else {
 				return fmt.Errorf("error updating application %s: %w", incoming.QualifiedName(), ierr)
 			}
 		} else {
 			originalOnCluster = existing.DeepCopy()
+			incomingCopy := incoming.DeepCopy()
 			if m.applicationBackend.SupportsPatch() && patchFn != nil {
-				patch, err := patchFn(existing, incoming)
+				patch, err := patchFn(existing, incomingCopy)
 				if err != nil {
 					return fmt.Errorf("could not create patch: %w", err)
+				}
+				for _, op := range patch {
+					if op.Type == jsondiff.OperationTest {
+						precondition = true
+					}
+					if precondition || strings.HasPrefix(op.Path, annotationKeyPathPrefix) {
+						patchRetryable = true
+					}
 				}
 				jsonpatch, err := json.Marshal(patch)
 				if err != nil {
 					return fmt.Errorf("could not marshal jsonpatch: %w", err)
 				}
 				updated, ierr = m.applicationBackend.Patch(ctx, incoming.Name, incoming.Namespace, jsonpatch)
+
+				// Every path in this patch was built from the copy just read,
+				// so if nothing has written to the object since, they all
+				// still resolve and the server is rejecting the request
+				// itself. Rereading would only rebuild the same patch.
+				if patchRetryable && !precondition && errors.IsInvalid(ierr) {
+					live, gerr := m.applicationBackend.Get(ctxForUpdate, incoming.Name, incoming.Namespace)
+					if gerr == nil && live.ResourceVersion == existing.ResourceVersion {
+						patchRetryable = false
+					}
+				}
 			} else {
 				if updateFn != nil {
-					updateFn(existing, incoming)
+					updateFn(existing, incomingCopy)
 				}
 				updated, ierr = m.applicationBackend.Update(ctx, existing)
 			}
@@ -933,24 +1296,157 @@ func (m *ApplicationManager) ClearOperationState(ctx context.Context, app *v1alp
 	return nil
 }
 
-// RevertManagedAppChanges compares the actual spec with expected spec stored in cache,
-// if actual spec doesn't match with cache, then it is reverted to be in sync with cache, which is same as principal.
-func (m *ApplicationManager) RevertManagedAppChanges(ctx context.Context, app *v1alpha1.Application, appCache *cache.ResourceCache[v1alpha1.ApplicationSpec]) bool {
+// restoreFromCache reports whether app drifted from the cached
+// source-of-truth state and, if so, rewrites app to match it.
+//
+// Both the spec and the mirrored annotations are considered. Annotations the
+// source of truth does not own are left untouched, so one that the peer's
+// operator set locally survives the revert.
+//
+// The policy it reached that verdict under is returned with it, for the write
+// to classify by. Letting the write classify afresh would undo the narrowing
+// below: a key this declined to govern would be governed anyway, and deleted
+// off the peer if the copy being reverted happens to predate it.
+func (m *ApplicationManager) restoreFromCache(app *v1alpha1.Application, cached cache.ApplicationState) (bool, *manager.AnnotationPolicy, map[string]string) {
+	specDrifted := !reflect.DeepEqual(cached.Spec, app.Spec)
+
+	// One policy for the stamp check, the comparison and the restore below. A
+	// list that changed between any two of them would mean deciding the
+	// snapshot is current and then applying a different list to it.
+	policy := m.annotationFilter.Policy()
+
+	// The snapshot holds only the keys mirrored when it was taken, so after an
+	// allow-list edit a key missing from it may never have been recorded
+	// rather than deleted, and enforcing that would destroy a value the peer
+	// holds. Only the keys the list governs are in doubt though: narrowing to
+	// the built-in policy classifies those as ignored, leaving them untouched,
+	// while drift in the rest is still corrected.
+	if cached.AnnotationPolicy != policy.Generation() {
+		policy = manager.BuiltInPolicy()
+	}
+
+	mirrored := policy.MirrorOnly(cached.Annotations)
+	annotationsDrifted := !maps.Equal(mirrored, policy.MirrorOnly(app.Annotations))
+
+	if !specDrifted && !annotationsDrifted {
+		return false, policy, mirrored
+	}
+
+	app.Spec = cached.Spec
+	app.Annotations = policy.RestoreMirrored(app.Annotations, mirrored)
+	return true, policy, mirrored
+}
+
+// revertDrift writes the correction restoreFromCache decided on: the spec and
+// the mirrored annotations come from the cache, everything else from the
+// application as it stands now.
+//
+// It is built from the live read on each attempt rather than from app, which
+// reached the drift callback by way of an informer and can be behind. Merging
+// that copy in would carry its annotations over wholesale, replaying a
+// trigger the local controller has since consumed or dropping one it has
+// since been handed — neither of which is the drift being corrected.
+func (m *ApplicationManager) revertDrift(ctx context.Context, app *v1alpha1.Application, spec v1alpha1.ApplicationSpec, mirrored map[string]string, policy *manager.AnnotationPolicy) error {
+	logCtx := log().WithFields(logrus.Fields{
+		"component":   "revertDrift",
+		"application": app.QualifiedName(),
+	})
+
+	// The cache entry was found by source UID, but the write below finds the
+	// application by name. A delete and recreate in between would write one
+	// application's state onto another, so identity is rechecked per attempt.
+	sourceUID := app.Annotations[manager.SourceUIDAnnotation]
+	isSameApplication := func(existing *v1alpha1.Application) bool {
+		if existing.Annotations[manager.SourceUIDAnnotation] == sourceUID {
+			return true
+		}
+		logCtx.Debugf("Not reverting %s: it is no longer the application the correction was computed for",
+			existing.QualifiedName())
+		return false
+	}
+
+	// An empty patch is still a request: the server answers it with the stored
+	// object, whose version belongs to whoever wrote last. Ignoring that one
+	// would withhold their change from the peer — a refresh, say.
+	corrected := true
+
+	updated, originalOnCluster, err := m.update(ctx, false, app, func(existing, _ *v1alpha1.Application) {
+		if !isSameApplication(existing) {
+			corrected = false
+			return
+		}
+		existing.Spec = *spec.DeepCopy()
+		existing.Annotations = policy.RestoreMirrored(existing.Annotations, mirrored)
+	}, func(existing, _ *v1alpha1.Application) (jsondiff.Patch, error) {
+		if !isSameApplication(existing) {
+			corrected = false
+			return nil, nil
+		}
+		patch, err := jsondiff.Compare(
+			&v1alpha1.Application{Spec: existing.Spec},
+			&v1alpha1.Application{Spec: spec},
+			jsondiff.SkipCompact(),
+		)
+		if err != nil {
+			return nil, err
+		}
+		want := policy.RestoreMirrored(existing.Annotations, mirrored)
+		full := append(annotationPatch(existing, want), patch...)
+		corrected = len(full) > 0
+		return full, nil
+	})
+	if err != nil {
+		return err
+	}
+	if !corrected {
+		return nil
+	}
+
+	// The correction is this component's own write, so it must not come back
+	// round as an event the peer is told about.
+	if ierr := m.IgnoreChange(updated.QualifiedName(), updated.ResourceVersion); ierr != nil {
+		logCtx.Warnf("Could not ignore change %s for app %s: %v", updated.ResourceVersion, updated.QualifiedName(), ierr)
+	}
+	logging.LogActionUpdate(logCtx, "application", originalOnCluster, updated)
+	return nil
+}
+
+// CacheState returns the part of app that the source of truth owns, for
+// storing in the source cache so that later drift on the peer can be detected.
+func (m *ApplicationManager) CacheState(app *v1alpha1.Application, pinnedPolicy ...*manager.AnnotationPolicy) cache.ApplicationState {
+	// The snapshot and the generation stamped on it have to come from the same
+	// list, or the stamp claims a completeness the snapshot does not have.
+	// When the app came off an event, that has to be the list its annotations
+	// were filtered under too, or the stamp vouches for keys the filter had
+	// already dropped.
+	policy := m.effectivePolicy(pinnedPolicy)
+	return cache.ApplicationState{
+		Spec:             app.Spec,
+		Annotations:      policy.MirrorOnly(app.Annotations),
+		AnnotationPolicy: policy.Generation(),
+	}
+}
+
+// RevertManagedAppChanges compares the actual spec and mirrored annotations
+// with the ones stored in cache. If they don't match, the application is
+// reverted to be in sync with the cache, which is the same as the principal.
+func (m *ApplicationManager) RevertManagedAppChanges(ctx context.Context, app *v1alpha1.Application, appCache *cache.ResourceCache[cache.ApplicationState]) bool {
 	logCtx := log().WithFields(logrus.Fields{
 		"component":       "RevertManagedAppChanges",
 		"application":     app.QualifiedName(),
 		"resourceVersion": app.ResourceVersion,
 	})
 
+	// Same as the autonomous case below: UpdateManagedApp used to refuse this
+	// for anything but a managed agent, and revertDrift does not.
 	sourceUID, exists := app.Annotations[manager.SourceUIDAnnotation]
-	if exists && m.mode == manager.ManagerModeManaged {
-		if cachedAppSpec, ok := appCache.Get(ty.UID(sourceUID)); ok {
+	if exists && m.mode == manager.ManagerModeManaged && m.role == manager.ManagerRoleAgent {
+		if cached, ok := appCache.Get(ty.UID(sourceUID)); ok {
 			logCtx.Debugf("Application %s is available in agent cache", app.Name)
 
-			if isEqual := reflect.DeepEqual(cachedAppSpec, app.Spec); !isEqual {
-				app.Spec = cachedAppSpec
+			if drifted, policy, mirrored := m.restoreFromCache(app, cached); drifted {
 				logCtx.Infof("Reverting modifications done in application: %s", app.Name)
-				if _, err := m.UpdateManagedApp(ctx, app, ManagedIdentity{}); err != nil {
+				if err := m.revertDrift(ctx, app, cached.Spec, mirrored, policy); err != nil {
 					logCtx.Errorf("Unable to revert modifications done in application: %s. Error: %v", app.Name, err)
 					return false
 				}
@@ -963,27 +1459,36 @@ func (m *ApplicationManager) RevertManagedAppChanges(ctx context.Context, app *v
 	return false
 }
 
-// RevertAutonomousAppChanges compares the actual spec with expected spec stored in cache,
-// if actual spec doesn't match with cache, then it is reverted to be in sync with cache, which is same as agent cluster.
-func (m *ApplicationManager) RevertAutonomousAppChanges(ctx context.Context, app *v1alpha1.Application, appCache *cache.ResourceCache[v1alpha1.ApplicationSpec]) bool {
+// RevertAutonomousAppChanges compares the actual spec and mirrored
+// annotations with the ones stored in cache. If they don't match, the
+// application is reverted to be in sync with the cache, which is the same as
+// the agent cluster.
+func (m *ApplicationManager) RevertAutonomousAppChanges(ctx context.Context, app *v1alpha1.Application, appCache *cache.ResourceCache[cache.ApplicationState]) bool {
 	logCtx := log().WithFields(logrus.Fields{
 		"component":       "RevertAutonomousAppChanges",
 		"application":     app.QualifiedName(),
 		"resourceVersion": app.ResourceVersion,
 	})
 
+	// The principal holds the peer copy of an autonomous application, so only
+	// it has anything to revert. The check used to fall out of
+	// UpdateAutonomousApp refusing the write; revertDrift goes straight to
+	// the backend, so it has to be made here.
+	if m.role != manager.ManagerRolePrincipal {
+		return false
+	}
+
 	sourceUID, exists := app.Annotations[manager.SourceUIDAnnotation]
 	if !exists {
 		return false
 	}
 
-	if cachedAppSpec, ok := appCache.Get(ty.UID(sourceUID)); ok {
+	if cached, ok := appCache.Get(ty.UID(sourceUID)); ok {
 		logCtx.Debugf("Application %s is available in agent cache", app.Name)
 
-		if isEqual := reflect.DeepEqual(cachedAppSpec, app.Spec); !isEqual {
-			app.Spec = cachedAppSpec
+		if drifted, policy, mirrored := m.restoreFromCache(app, cached); drifted {
 			logCtx.Infof("Reverting modifications to the application: %s", app.Name)
-			if _, err := m.UpdateAutonomousApp(ctx, app.Namespace, app); err != nil {
+			if err := m.revertDrift(ctx, app, cached.Spec, mirrored, policy); err != nil {
 				logCtx.Errorf("Unable to revert modifications done in application: %s. Error: %v", app.Name, err)
 				return false
 			}

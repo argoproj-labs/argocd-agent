@@ -274,6 +274,7 @@ func (s *Server) registerGrpcServices(metrics *metrics.PrincipalMetrics) error {
 	opts := []eventstream.ServerOption{}
 	opts = append(opts, eventstream.WithNotifyOnConnect(s.notifyOnConnect))
 	opts = append(opts, eventstream.WithLogger(s.options.grpcEventLogger))
+	opts = append(opts, eventstream.WithAnnotationFilter(s.annotationFilter))
 	if s.ha != nil {
 		opts = append(opts, eventstream.WithAcceptCheck(func(agentName string) error {
 			return s.ha.Controller.OnAgentConnect(agentName)

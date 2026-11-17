@@ -147,6 +147,8 @@ func (s *Server) updateAppCallback(old *v1alpha1.Application, new *v1alpha1.Appl
 	s.resources.Add(agentName, resources.NewResourceKeyFromApp(new))
 	s.trackAppToAgent(new, agentName)
 
+	reverted := false
+	var revertedApp *v1alpha1.Application
 	if s.isResourceFromAutonomousAgent(new) {
 		// Remove finalizers from autonomous agent applications if it is being deleted
 		if new.DeletionTimestamp != nil && len(new.Finalizers) > 0 {
@@ -172,18 +174,35 @@ func (s *Server) updateAppCallback(old *v1alpha1.Application, new *v1alpha1.Appl
 				}
 			}
 		}
-
-		// Revert modifications on autonomous agent applications
-		if s.appManager.RevertAutonomousAppChanges(s.ctx, new.DeepCopy(), s.sourceCache.Application) {
-			logCtx.Trace("Modifications to the application are reverted")
-			return
-		}
 	}
 
+	// Capture ignore status before RevertAutonomousAppChanges, which writes a
+	// corrective update and replaces the app's ignored resourceVersion.
 	if s.appManager.IsChangeIgnored(new.QualifiedName(), new.ResourceVersion) {
 		logCtx.WithField("resource_version", new.ResourceVersion).Debugf("Resource version has already been seen")
 		return
 	}
+
+	if s.isResourceFromAutonomousAgent(new) {
+		// Revert modifications on autonomous agent applications
+		revertedApp = new.DeepCopy()
+		if s.appManager.RevertAutonomousAppChanges(s.ctx, revertedApp, s.sourceCache.Application) {
+			logCtx.Trace("Modifications to the application are reverted")
+			reverted = true
+		}
+	}
+
+	terminateOperation := isTerminateOperation(old, new)
+	setOperation := !terminateOperation && old.Operation == nil && new.Operation != nil
+	// A trigger is a one-shot request rather than state, so the revert leaves
+	// it in place and it still has to reach the agent. The corrective write's
+	// own resourceVersion is ignored, so its informer event will not carry it
+	// either.
+	refreshRequested := triggerRequested(old, new)
+	if reverted && !terminateOperation && !setOperation && !refreshRequested {
+		return
+	}
+
 	if !s.queues.HasQueuePair(agentName) {
 		if err := s.queues.Create(agentName); err != nil {
 			logCtx.WithError(err).Error("failed to create a queue pair for agent")
@@ -197,34 +216,48 @@ func (s *Server) updateAppCallback(old *v1alpha1.Application, new *v1alpha1.Appl
 		return
 	}
 
-	setOperation := false
 	var ev *cloudevents.Event
-
-	if isTerminateOperation(old, new) {
-		ev = s.events.ApplicationEvent(event.TerminateOperation, new)
-	} else {
+	if terminateOperation {
+		target := new
+		if reverted {
+			target = revertedApp
+		}
+		ev = s.events.ApplicationEvent(event.TerminateOperation, target)
+	} else if !reverted {
 		// DeepCopy to avoid mutating the informer object.
 		// Strip the operation from SpecUpdate; operations are
 		// delivered via a dedicated SetOperation event instead.
 		out := new.DeepCopy()
 		out.Operation = nil
 		ev = s.events.ApplicationEvent(event.SpecUpdate, out)
-
-		if old.Operation == nil && new.Operation != nil {
-			setOperation = true
-		}
+	} else if refreshRequested {
+		// The drift is corrected, so there is nothing about the application
+		// left to send, but the trigger it also carries still has to cross.
+		// SpecUpdate is the only event that transports annotations, so it
+		// goes out on the corrected copy rather than the drifted one.
+		out := revertedApp.DeepCopy()
+		out.Operation = nil
+		ev = s.events.ApplicationEvent(event.SpecUpdate, out)
 	}
 
-	// Inject trace context into the event for propagation to agent
-	s.stampEvent(ctx, ev)
-	q.Add(ev)
-	s.ha.ForwardEventForReplication(event.New(ev, targets.Application), agentName, replication.DirectionOutbound)
-	logCtx.WithField("event_type", ev.Type()).Tracef("Added app to send queue, total length now %d", q.Len())
+	if ev != nil {
+		// Inject trace context into the event for propagation to agent
+		s.stampEvent(ctx, ev)
+		q.Add(ev)
+		s.ha.ForwardEventForReplication(event.New(ev, targets.Application), agentName, replication.DirectionOutbound)
+		logCtx.WithField("event_type", ev.Type()).Tracef("Added app to send queue, total length now %d", q.Len())
+	}
 
 	// When a new operation appears (nil → non-nil), send it as a separate
 	// SetOperation event so that it is not overwritten by the next SpecUpdate.
+	// This still runs when autonomous drift was reverted so the operation is not
+	// dropped while the reverted update's own resourceVersion is ignored.
 	if setOperation {
-		opEv := s.events.ApplicationEvent(event.SetOperation, new)
+		target := new
+		if reverted {
+			target = revertedApp
+		}
+		opEv := s.events.ApplicationEvent(event.SetOperation, target)
 		tracing.InjectTraceContext(ctx, opEv)
 		q.Add(opEv)
 		s.ha.ForwardEventForReplication(event.New(opEv, targets.Application), agentName, replication.DirectionOutbound)
@@ -1010,6 +1043,23 @@ func (s *Server) isAppProjectFromAutonomousAgent(project *v1alpha1.AppProject) b
 		return false
 	}
 	return s.agentMode(project.Spec.SourceNamespaces[0]) == types.AgentModeAutonomous
+}
+
+// triggerRequested reports whether this update newly asks the peer to act on
+// a trigger annotation, i.e. whether it requests a refresh. A trigger that is
+// unchanged between old and new has already been forwarded, and one that was
+// removed is a consumption rather than a request.
+func triggerRequested(old, new *v1alpha1.Application) bool {
+	for _, key := range manager.TriggerAnnotations {
+		value, ok := new.Annotations[key]
+		if !ok {
+			continue
+		}
+		if previous, had := old.Annotations[key]; !had || previous != value {
+			return true
+		}
+	}
+	return false
 }
 
 func isTerminateOperation(old, new *v1alpha1.Application) bool {

@@ -27,6 +27,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/grpcutil"
 	"github.com/argoproj-labs/argocd-agent/internal/logging"
 	"github.com/argoproj-labs/argocd-agent/internal/logging/logfields"
+	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/metrics"
 	"github.com/argoproj-labs/argocd-agent/internal/queue"
 	"github.com/argoproj-labs/argocd-agent/internal/session"
@@ -38,6 +39,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	format "github.com/cloudevents/sdk-go/binding/format/protobuf/v2"
+	cloudevents "github.com/cloudevents/sdk-go/v2"
 )
 
 var _ eventstreamapi.EventStreamServer = &Server{}
@@ -112,6 +114,10 @@ type ServerOptions struct {
 	acceptCheck       AcceptCheck
 
 	logger *logging.CentralizedLogger
+
+	// annotationFilter strips the Application annotations that must not
+	// travel to an agent. Nil strips nothing.
+	annotationFilter *manager.AnnotationFilter
 }
 
 type ServerOption func(o *ServerOptions)
@@ -126,6 +132,14 @@ type client struct {
 	end            time.Time
 	lock           sync.RWMutex
 	disconnectOnce sync.Once
+}
+
+// WithAnnotationFilter makes the server strip the annotations that must not
+// be transferred from every Application it sends to an agent.
+func WithAnnotationFilter(f *manager.AnnotationFilter) ServerOption {
+	return func(o *ServerOptions) {
+		o.annotationFilter = f
+	}
 }
 
 func WithMaxStreamDuration(d time.Duration) ServerOption {
@@ -396,6 +410,8 @@ func (s *Server) sendFunc(c *client, subs eventstreamapi.EventStream_SubscribeSe
 		"event_id":    event.EventID(ev),
 	})
 	logCtx.Trace("Adding an event to the event writer")
+	// The whole event is queued, so the copy replicated to a standby keeps the
+	// whole Application. The writer's send transform strips it for the agent.
 	eventWriter.Add(ev)
 	logging.LogEventSent(logCtx, ev)
 
@@ -446,7 +462,13 @@ func (s *Server) Subscribe(subs eventstreamapi.EventStream_SubscribeServer) erro
 	if eventWriter != nil {
 		eventWriter.UpdateTarget(target)
 	} else {
-		eventWriter = event.NewEventWriter(c.agentName, target, logging.GetDefaultLogger().ModuleLogger("EventWriter"))
+		// Filtering on the way out, not on the way in, is what lets an
+		// allow-list edit reach an event already queued or awaiting an ACK.
+		eventWriter = event.NewEventWriter(c.agentName, target,
+			logging.GetDefaultLogger().ModuleLogger("EventWriter"),
+			event.WithSendTransform(func(ev *cloudevents.Event) *cloudevents.Event {
+				return event.FilterApplicationAnnotations(ev, s.options.annotationFilter)
+			}))
 		if s.metrics != nil {
 			// set function to call when an event is discarded
 			eventWriter.SetOnDiscard(func(eventType, resourceType string) {

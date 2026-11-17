@@ -15,6 +15,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/pkg/api/grpc/eventstreamapi"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	format "github.com/cloudevents/sdk-go/binding/format/protobuf/v2"
+	"github.com/cloudevents/sdk-go/binding/format/protobuf/v2/pb"
 	cloudevents "github.com/cloudevents/sdk-go/v2"
 	"github.com/sirupsen/logrus"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -54,6 +55,13 @@ type EventWriter struct {
 	// onDiscard is called when an event is discarded after exhausting retries.
 	onDiscard func(eventType, resourceType string)
 
+	// sendTransform rewrites an event on its way to the wire. It is set once,
+	// when the writer is created, and never afterwards, so the send paths can
+	// read it without taking mu. They must not take it: Remove holds mu while
+	// locking a message, so locking mu under a message lock would invert the
+	// order.
+	sendTransform func(*cloudevents.Event) *cloudevents.Event
+
 	log *logrus.Entry
 
 	// baseLog is log Entry but without target field; baseLog is used to regenerate the 'log' field when the target changes via 'UpdateTarget'
@@ -79,11 +87,23 @@ type eventMessage struct {
 	retryCount int
 }
 
+// EventWriterOption configures an EventWriter at creation.
+type EventWriterOption func(*EventWriter)
+
+// WithSendTransform installs fn, applied to every event on its way to the
+// wire. The writer keeps the event as it was added, so the transform runs
+// afresh on each send and retry rather than being baked in when the event was
+// queued. fn must not change the event's identity, which is what an ACK is
+// matched against, nor modify the event it is given.
+func WithSendTransform(fn func(*cloudevents.Event) *cloudevents.Event) EventWriterOption {
+	return func(ew *EventWriter) { ew.sendTransform = fn }
+}
+
 // NewEventWriter creates a new EventWriter for the given target stream.
 // If you create an EventWriter targeting the principal, an empty agentName
 // should be used.
-func NewEventWriter(agentName string, target streamWriter, baseLog *logrus.Entry) *EventWriter {
-	return &EventWriter{
+func NewEventWriter(agentName string, target streamWriter, baseLog *logrus.Entry, opts ...EventWriterOption) *EventWriter {
+	ew := &EventWriter{
 		unsentEvents: map[string]*eventQueue{},
 		sentEvents:   map[string]*eventMessage{},
 		target:       target,
@@ -91,6 +111,19 @@ func NewEventWriter(agentName string, target streamWriter, baseLog *logrus.Entry
 		baseLog:      baseLog,
 		log:          baseLog.WithField(logfields.ClientAddr, grpcutil.AddressFromContext(target.Context())).WithField(logfields.Agent, agentName),
 	}
+	for _, opt := range opts {
+		opt(ew)
+	}
+	return ew
+}
+
+// wireEvent renders ev for the wire, applying the send transform if one is
+// installed.
+func (ew *EventWriter) wireEvent(ev *cloudevents.Event) (*pb.CloudEvent, error) {
+	if ew.sendTransform != nil {
+		ev = ew.sendTransform(ev)
+	}
+	return format.ToProto(ev)
 }
 
 func (ew *EventWriter) UpdateTarget(target streamWriter) {
@@ -357,7 +390,7 @@ func (ew *EventWriter) retrySentEvent(resID string, sentMsg *eventMessage) {
 	sentMsg.retryAfter = &retryAfter
 
 	// Resend the event
-	pev, err := format.ToProto(sentMsg.event)
+	pev, err := ew.wireEvent(sentMsg.event)
 	if err != nil {
 		logCtx.Errorf("Could not wire event: %v\n", err)
 		sentMsg.mu.Unlock()
@@ -438,7 +471,7 @@ func (ew *EventWriter) sendUnsentEvent(resID string) {
 		SetSentAt(eventMsg.event)
 	}
 
-	pev, err := format.ToProto(eventMsg.event)
+	pev, err := ew.wireEvent(eventMsg.event)
 	eventMsg.mu.Unlock()
 
 	if err != nil {
