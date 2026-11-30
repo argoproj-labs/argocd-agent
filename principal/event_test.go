@@ -98,6 +98,29 @@ func Test_EventProcessorRoutesACKToMatchingQueue(t *testing.T) {
 	}
 }
 
+func Test_ProcessRecvQueueGuards(t *testing.T) {
+	t.Run("Queue shutdown yields no event and no error", func(t *testing.T) {
+		wq := wqmock.NewTypedRateLimitingInterface[*cloudevents.Event](t)
+		wq.On("Get").Return((*cloudevents.Event)(nil), true)
+		s, err := NewServer(context.Background(), kube.NewKubernetesFakeClientWithApps("argocd"), "argocd", WithGeneratedTokenSigningKey(), WithRedisProxyDisabled())
+		require.NoError(t, err)
+		got, err := s.processRecvQueue(context.Background(), "foo", wq)
+		assert.NoError(t, err)
+		assert.Nil(t, got)
+	})
+
+	t.Run("Nil item yields an error", func(t *testing.T) {
+		wq := wqmock.NewTypedRateLimitingInterface[*cloudevents.Event](t)
+		wq.On("Get").Return((*cloudevents.Event)(nil), false)
+		s, err := NewServer(context.Background(), kube.NewKubernetesFakeClientWithApps("argocd"), "argocd", WithGeneratedTokenSigningKey(), WithRedisProxyDisabled())
+		require.NoError(t, err)
+		got, err := s.processRecvQueue(context.Background(), "foo", wq)
+		assert.ErrorContains(t, err, "nil item in receive queue")
+		assert.Nil(t, got)
+		wq.AssertNotCalled(t, "Done")
+	})
+}
+
 func Test_InvalidEvents(t *testing.T) {
 	t.Run("Unknown event schema", func(t *testing.T) {
 		ev := cloudevents.NewEvent()
