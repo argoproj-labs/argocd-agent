@@ -125,7 +125,7 @@ func issueAgentResourceProxyToken(ctx context.Context, clt *kube.KubernetesClien
 }
 
 // mergeClusterConfig updates the supplied fields while preserving the rest of the config JSON.
-func mergeClusterConfig(data []byte, updates map[string]any) (json.RawMessage, error) {
+func mergeClusterConfig(data []byte, updates, tlsUpdates map[string]any) (json.RawMessage, error) {
 	var config map[string]json.RawMessage
 	if len(data) != 0 {
 		if err := json.Unmarshal(data, &config); err != nil {
@@ -136,17 +136,50 @@ func mergeClusterConfig(data []byte, updates map[string]any) (json.RawMessage, e
 		config = make(map[string]json.RawMessage)
 	}
 	for key, value := range updates {
-		var err error
-		if fields, ok := value.(map[string]any); ok {
-			config[key], err = mergeClusterConfig(config[key], fields)
-		} else {
-			config[key], err = json.Marshal(value)
+		if err := setClusterConfigField(config, key, value); err != nil {
+			return nil, err
 		}
-		if err != nil {
+	}
+	// If there are TLS updates, merge them into the config.
+	if len(tlsUpdates) != 0 {
+		stored := struct {
+			TLS map[string]json.RawMessage `json:"tlsClientConfig"`
+		}{}
+		if len(data) != 0 {
+			if err := json.Unmarshal(data, &stored); err != nil {
+				return nil, err
+			}
+		}
+		if stored.TLS == nil {
+			stored.TLS = make(map[string]json.RawMessage)
+		}
+		for key, value := range tlsUpdates {
+			if err := setClusterConfigField(stored.TLS, key, value); err != nil {
+				return nil, err
+			}
+		}
+		if err := setClusterConfigField(config, "tlsClientConfig", stored.TLS); err != nil {
 			return nil, err
 		}
 	}
 	return json.Marshal(config)
+}
+
+func setClusterConfigField(config map[string]json.RawMessage, key string, value any) error {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+
+	// Remove any existing fields with the same name. This is needed to avoid
+	// overwriting existing fields with the same name when merging the config.
+	for existingKey := range config {
+		if existingKey != key && strings.EqualFold(existingKey, key) {
+			delete(config, existingKey)
+		}
+	}
+	config[key] = encoded
+	return nil
 }
 
 // parseSecretRef parses a secret reference in the format "namespace/name" or "name".
@@ -537,6 +570,7 @@ func NewAgentReconfigureCommand() *cobra.Command {
 
 			serverChanged := rpServerAddr != "" && rpServerAddr != cluster.Server
 			configUpdates := make(map[string]any)
+			var tlsUpdates map[string]any
 			if serverChanged {
 				cmd.Println("Setting new server address")
 			}
@@ -554,7 +588,7 @@ func NewAgentReconfigureCommand() *cobra.Command {
 				if err != nil {
 					cmdutil.Fatal("%v", err)
 				}
-				configUpdates["tlsClientConfig"] = map[string]any{
+				tlsUpdates = map[string]any{
 					"caData":   []byte(caData),
 					"certData": []byte(clientCert),
 					"keyData":  []byte(clientKey),
@@ -567,15 +601,16 @@ func NewAgentReconfigureCommand() *cobra.Command {
 				}
 				configUpdates["bearerToken"] = token
 			}
-			if serverChanged || len(configUpdates) != 0 {
+			configChanged := len(configUpdates) != 0 || len(tlsUpdates) != 0
+			if serverChanged || configChanged {
 				if secret.Data == nil {
 					secret.Data = make(map[string][]byte)
 				}
 				if serverChanged {
 					secret.Data["server"] = []byte(strings.TrimRight(rpServerAddr, "/"))
 				}
-				if len(configUpdates) != 0 {
-					data, err := mergeClusterConfig(secret.Data["config"], configUpdates)
+				if configChanged {
+					data, err := mergeClusterConfig(secret.Data["config"], configUpdates, tlsUpdates)
 					if err != nil {
 						cmdutil.Fatal("Could not update cluster config: %v", err)
 					}
