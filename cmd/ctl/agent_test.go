@@ -448,6 +448,13 @@ func Test_mergeClusterConfig_CredentialAliases(t *testing.T) {
 	assert.Equal(t, "proxy.example", cluster.Config.ServerName)
 }
 
+func Test_mergeClusterConfig_NullTLSAlias(t *testing.T) {
+	data := []byte(`{"tlsClientConfig":{"serverName":"proxy.example","tlsExtension":true},"tlsclientconfig":null}`)
+	merged, err := mergeClusterConfig(data, nil, map[string]any{"certData": []byte("new-cert")})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"tlsClientConfig":{"serverName":"proxy.example","tlsExtension":true,"certData":"bmV3LWNlcnQ="}}`, string(merged))
+}
+
 func Test_AgentReconfigureReissueToken(t *testing.T) {
 	t.Run("Token only", func(t *testing.T) {
 		testAgentReconfigureReissueToken(t, "")
