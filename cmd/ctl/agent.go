@@ -124,6 +124,16 @@ func issueAgentResourceProxyToken(ctx context.Context, clt *kube.KubernetesClien
 	return token, nil
 }
 
+type tlsConfigFields map[string]json.RawMessage
+
+func (fields *tlsConfigFields) UnmarshalJSON(data []byte) error {
+	// Match Argo CD's TLS struct, which ignores null and merges subsequent objects.
+	if bytes.Equal(data, []byte("null")) {
+		return nil
+	}
+	return json.Unmarshal(data, (*map[string]json.RawMessage)(fields))
+}
+
 // mergeClusterConfig updates the supplied fields while preserving the rest of the config JSON.
 func mergeClusterConfig(data []byte, updates, tlsUpdates map[string]any) (json.RawMessage, error) {
 	var config map[string]json.RawMessage
@@ -143,7 +153,7 @@ func mergeClusterConfig(data []byte, updates, tlsUpdates map[string]any) (json.R
 	// If there are TLS updates, merge them into the config.
 	if len(tlsUpdates) != 0 {
 		stored := struct {
-			TLS map[string]json.RawMessage `json:"tlsClientConfig"`
+			TLS tlsConfigFields `json:"tlsClientConfig"`
 		}{}
 		if len(data) != 0 {
 			if err := json.Unmarshal(data, &stored); err != nil {
