@@ -34,6 +34,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/test/testutil"
 	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
+	"github.com/argoproj/argo-cd/v3/util/db"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	v1 "k8s.io/api/core/v1"
@@ -413,6 +414,38 @@ func mustParsePKCS8(t *testing.T, keyPEM []byte) any {
 	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	require.NoError(t, err)
 	return key
+}
+
+func Test_mergeClusterConfig_CredentialAliases(t *testing.T) {
+	data := []byte(`{
+		"bearerToken":"old-token",
+		"bearertoken":"stale-token",
+		"tlsClientConfig":{"certData":"b2xk","serverName":"proxy.example"},
+		"tlsclientconfig":{"certdata":"c3RhbGU=","keydata":"b2xk","cadata":"b2xk","tlsExtension":true},
+		"extension":{"enabled":true}
+	}`)
+	merged, err := mergeClusterConfig(data, map[string]any{"bearerToken": "new-token"}, map[string]any{
+		"certData": []byte("new-cert"),
+		"keyData":  []byte("new-key"),
+		"caData":   []byte("new-ca"),
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"bearerToken":"new-token",
+		"tlsClientConfig":{
+			"certData":"bmV3LWNlcnQ=","keyData":"bmV3LWtleQ==","caData":"bmV3LWNh",
+			"serverName":"proxy.example","tlsExtension":true
+		},
+		"extension":{"enabled":true}
+	}`, string(merged))
+
+	cluster, err := db.SecretToCluster(&v1.Secret{Data: map[string][]byte{"config": merged}})
+	require.NoError(t, err)
+	assert.Equal(t, "new-token", cluster.Config.BearerToken)
+	assert.Equal(t, []byte("new-cert"), cluster.Config.CertData)
+	assert.Equal(t, []byte("new-key"), cluster.Config.KeyData)
+	assert.Equal(t, []byte("new-ca"), cluster.Config.CAData)
+	assert.Equal(t, "proxy.example", cluster.Config.ServerName)
 }
 
 func Test_AgentReconfigureReissueToken(t *testing.T) {
