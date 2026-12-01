@@ -482,7 +482,7 @@ func Test_GetBearerTokenFromSecret(t *testing.T) {
 	})
 }
 
-func Test_readClientCertFromSecret(t *testing.T) {
+func Test_ReadClientCertFromSecret(t *testing.T) {
 	const testNamespace = "argocd"
 
 	t.Run("Reads client cert from secret successfully", func(t *testing.T) {
@@ -500,7 +500,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
 
-		clientCert, clientKey, caData, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		clientCert, clientKey, caData, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.NoError(t, err)
 		require.Equal(t, "test-cert-data", clientCert)
 		require.Equal(t, "test-key-data", clientKey)
@@ -510,7 +510,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 	t.Run("Returns error for non-existent secret", func(t *testing.T) {
 		kubeclient := kube.NewFakeClientsetWithResources()
 
-		_, _, _, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "nonexistent-secret")
+		_, _, _, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "nonexistent-secret")
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "could not read TLS secret")
 	})
@@ -528,7 +528,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
 
-		_, _, _, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		_, _, _, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing tls.crt")
 	})
@@ -546,7 +546,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
 
-		_, _, _, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		_, _, _, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing tls.key")
 	})
@@ -573,7 +573,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret, caSecret)
 
-		clientCert, clientKey, caData, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		clientCert, clientKey, caData, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.NoError(t, err)
 		require.Equal(t, "test-cert-data", clientCert)
 		require.Equal(t, "test-key-data", clientKey)
@@ -593,7 +593,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
 
-		_, _, _, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		_, _, _, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing ca.crt")
 		require.Contains(t, err.Error(), "could not read CA from")
@@ -619,7 +619,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret, caSecret)
 
-		_, _, _, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		_, _, _, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "CA secret")
 		require.Contains(t, err.Error(), "missing or empty tls.crt")
@@ -647,7 +647,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret, caSecret)
 
-		_, _, _, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		_, _, _, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "CA secret")
 		require.Contains(t, err.Error(), "missing or empty tls.crt")
@@ -676,7 +676,7 @@ func Test_readClientCertFromSecret(t *testing.T) {
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret, caSecret)
 
-		clientCert, clientKey, caData, err := readClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
+		clientCert, clientKey, caData, err := ReadClientCertFromSecret(context.Background(), kubeclient, testNamespace, "test-client-cert")
 		require.NoError(t, err)
 		require.Equal(t, "test-cert-data", clientCert)
 		require.Equal(t, "test-key-data", clientKey)

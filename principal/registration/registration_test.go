@@ -231,6 +231,31 @@ func Test_RegisterAgent(t *testing.T) {
 		assert.Equal(t, agentName, secret.Labels[cluster.LabelKeyClusterAgentMapping])
 	})
 
+	t.Run("Preserves a manually created bearer token and TLS with self agent registration enabled", func(t *testing.T) {
+		manualSecret := &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      cluster.GetClusterSecretName(testAgentName),
+				Namespace: testNamespace,
+				Labels: map[string]string{
+					cluster.LabelKeyClusterAgentMapping: testAgentName,
+				},
+			},
+			Data: map[string][]byte{
+				"config": []byte(`{"bearerToken":"stale-token","tlsClientConfig":{"caData":"Y2EtZGF0YQ==","certData":"Y2VydC1kYXRh","keyData":"a2V5LWRhdGE="}}`),
+			},
+		}
+		kubeclient := kube.NewFakeClientsetWithResources(manualSecret)
+		iss := issuermocks.NewIssuer(t)
+		mgr := NewAgentRegistrationManager(true, testNamespace, testResourceProxyAddr, "", kubeclient, iss, nil)
+		ctx := context.Background()
+
+		require.NoError(t, mgr.RegisterAgent(ctx, testAgentName))
+		secret, err := kubeclient.CoreV1().Secrets(testNamespace).Get(ctx, manualSecret.Name, metav1.GetOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, manualSecret.Labels, secret.Labels)
+		assert.Equal(t, manualSecret.Data, secret.Data)
+	})
+
 	t.Run("Does not modify manually created cluster secret", func(t *testing.T) {
 		// Create a manual secret without self-registered label
 		manualSecret := &corev1.Secret{
