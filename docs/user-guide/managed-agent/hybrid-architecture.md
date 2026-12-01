@@ -166,11 +166,11 @@ kubectl rollout restart deployment argocd-server -n argocd
 
 ### Step 3: Create the Agent
 
-Use `argocd-agentctl` to create the agent on the hub. This creates a cluster secret with the `skip-reconcile` annotation and TLS credentials for the agent.
+Use `argocd-agentctl` to create the agent on the hub. First, set up the [shared client certificate and JWT signing key](../../configuration/ctl.md#agent-command). The command creates a cluster Secret with the `skip-reconcile` annotation and resource proxy credentials.
 
 ```bash
 argocd-agentctl agent create agent-spoke-1 \
-  --namespace argocd
+  --principal-namespace argocd
   # (...) additional parameters required here
 ```
 

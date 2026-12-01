@@ -73,8 +73,17 @@ ${AGENTCTL} pki issue resource-proxy --upsert \
 	${ARGOCD_AGENT_RESOURCE_PROXY_SAN}
 echo "  -> Resource proxy TLS config created."
 
-echo "[*] Creating JWT signing key and secret"
-${AGENTCTL} jwt create-key --principal-context ${ARGOCD_AGENT_PRINCIPAL_CONTEXT} --upsert
+JWT_SECRET=$(${KUBECTL} --context "${ARGOCD_AGENT_PRINCIPAL_CONTEXT}" -n "${ARGOCD_PRINCIPAL_NAMESPACE}" get secret argocd-agent-jwt --ignore-not-found -o name)
+if test -z "$JWT_SECRET"; then
+	echo "[*] Creating JWT signing key and secret"
+	${AGENTCTL} jwt create-key
+fi
+
+SHARED_CLIENT_SECRET=$(${KUBECTL} --context "${ARGOCD_AGENT_PRINCIPAL_CONTEXT}" -n "${ARGOCD_PRINCIPAL_NAMESPACE}" get secret argocd-agent-shared-client-tls --ignore-not-found -o name)
+if test -z "$SHARED_CLIENT_SECRET"; then
+	echo "[*] Creating shared resource proxy client certificate"
+	${AGENTCTL} pki issue shared-client
+fi
 
 AGENTS="agent-managed agent-autonomous"
 for agent in ${AGENTS}; do
