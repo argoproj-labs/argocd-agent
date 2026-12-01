@@ -23,6 +23,11 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// ErrStreamEnded wraps the error a client stream's Recv returned. A gRPC client
+// stream is finished once Recv returns an error, whatever its code, so the
+// caller has to subscribe again.
+var ErrStreamEnded = errors.New("event stream ended")
+
 var reconnectableErrors map[codes.Code]bool = map[codes.Code]bool{
 	codes.Unavailable:     true,
 	codes.Unauthenticated: true,
@@ -30,7 +35,7 @@ var reconnectableErrors map[codes.Code]bool = map[codes.Code]bool{
 }
 
 func NeedReconnectOnError(err error) bool {
-	if errors.Is(err, io.EOF) {
+	if errors.Is(err, ErrStreamEnded) || errors.Is(err, io.EOF) {
 		return true
 	}
 	st, ok := status.FromError(err)

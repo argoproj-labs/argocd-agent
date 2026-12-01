@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/argoproj-labs/argocd-agent/internal/event"
+	"github.com/argoproj-labs/argocd-agent/internal/grpcutil"
 	"github.com/argoproj-labs/argocd-agent/pkg/api/grpc/eventstreamapi"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/stretchr/testify/assert"
@@ -38,8 +39,8 @@ type failingStream struct {
 }
 
 func (s *failingStream) Recv() (*eventstreamapi.Event, error) { return nil, s.err }
-func (s *failingStream) Send(*eventstreamapi.Event) error { return nil }
-func (s *failingStream) Context() context.Context { return context.Background() }
+func (s *failingStream) Send(*eventstreamapi.Event) error     { return nil }
+func (s *failingStream) Context() context.Context             { return context.Background() }
 
 func TestReceiverEndsStreamOnAnyRecvError(t *testing.T) {
 	a, _ := newAgent(t)
@@ -53,7 +54,7 @@ func TestReceiverEndsStreamOnAnyRecvError(t *testing.T) {
 		t.Run(recvErr.Error(), func(t *testing.T) {
 			err := a.receiver(&failingStream{err: recvErr})
 
-			assert.True(t, errors.Is(err, errStreamEnded), "got %v", err)
+			assert.True(t, errors.Is(err, grpcutil.ErrStreamEnded), "got %v", err)
 			assert.True(t, errors.Is(err, recvErr), "got %v", err)
 		})
 	}

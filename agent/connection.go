@@ -16,7 +16,6 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -35,11 +34,6 @@ import (
 
 	format "github.com/cloudevents/sdk-go/binding/format/protobuf/v2"
 )
-
-// errStreamEnded wraps the error from Recv on the event stream. A gRPC client
-// stream is finished once Recv returns an error, whatever its code, so the
-// agent has to subscribe again.
-var errStreamEnded = errors.New("event stream ended")
 
 func (a *Agent) maintainConnection() error {
 	go func() {
@@ -123,7 +117,7 @@ func (a *Agent) receiver(stream eventstreamapi.EventStream_SubscribeClient) erro
 	})
 	rcvd, err := stream.Recv()
 	if err != nil {
-		return fmt.Errorf("%w: %w", errStreamEnded, err)
+		return fmt.Errorf("%w: %w", grpcutil.ErrStreamEnded, err)
 	}
 	ev, err := event.FromWire(rcvd.Event)
 	if err != nil {
@@ -184,7 +178,7 @@ func (a *Agent) receiveEvents(logCtx *logrus.Entry, stream eventstreamapi.EventS
 	for a.IsConnected() && err == nil {
 		err = a.receiver(stream)
 		if err != nil {
-			if errors.Is(err, errStreamEnded) || grpcutil.NeedReconnectOnError(err) {
+			if grpcutil.NeedReconnectOnError(err) {
 				logCtx.Infof("Reconnecting: %v", err)
 				a.SetConnected(false)
 			} else {
@@ -199,6 +193,32 @@ func (a *Agent) receiveEvents(logCtx *logrus.Entry, stream eventstreamapi.EventS
 	}
 }
 
+// sendEvents reads events from the outbox and sends them to the principal until
+// the stream fails or the agent disconnects.
+func (a *Agent) sendEvents(logCtx *logrus.Entry, stream eventstreamapi.EventStream_SubscribeClient) {
+	logCtx = logCtx.WithFields(logrus.Fields{
+		"direction": "send",
+	})
+	logCtx.Info("Starting to send events to event stream")
+	var err error
+	// Continuously read events from the 'outbox', and send them to principal, while the stream is connected
+	for a.IsConnected() && err == nil {
+		err = a.sender(stream)
+		if err != nil {
+			if grpcutil.NeedReconnectOnError(err) {
+				a.SetConnected(false)
+			} else {
+				logCtx.Errorf("Error while sending to stream: %v", err)
+			}
+		}
+
+		if a.metrics != nil {
+			// count no of events sent to principal
+			a.metrics.EventSent.Inc()
+		}
+	}
+}
+
 func (a *Agent) handleStreamEvents() error {
 	conn := a.remote.Conn()
 	client := eventstreamapi.NewEventStreamClient(conn)
@@ -206,8 +226,6 @@ func (a *Agent) handleStreamEvents() error {
 	if err != nil {
 		return err
 	}
-	a.streamOpen.Store(true)
-	defer a.streamOpen.Store(false)
 
 	// Per-stream context: cancelled when this stream dies so all child
 	// goroutines (recv, send, heartbeat) exit and don't leak across reconnects.
@@ -246,29 +264,7 @@ func (a *Agent) handleStreamEvents() error {
 	go a.receiveEvents(logCtx, stream)
 
 	// Send events in the sendq to the event stream
-	go func() {
-		logCtx := logCtx.WithFields(logrus.Fields{
-			"direction": "send",
-		})
-		logCtx.Info("Starting to send events to event stream")
-		var err error
-		// Continuously read events from the 'outbox', and send them to principal, while the stream is connected
-		for a.IsConnected() && err == nil {
-			err = a.sender(stream)
-			if err != nil {
-				if grpcutil.NeedReconnectOnError(err) {
-					a.SetConnected(false)
-				} else {
-					logCtx.Errorf("Error while sending to stream: %v", err)
-				}
-			}
-
-			if a.metrics != nil {
-				// count no of events sent to principal
-				a.metrics.EventSent.Inc()
-			}
-		}
-	}()
+	go a.sendEvents(logCtx, stream)
 
 	// Send heartbeat (ping) events at regular intervals to keep the stream alive.
 	// This is necessary for service meshes like Istio that timeout idle connections.

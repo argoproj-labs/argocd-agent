@@ -50,4 +50,13 @@ func Test_NeedReconnectOnError(t *testing.T) {
 		err := status.Error(codes.Internal, "some other internal error")
 		assert.False(t, NeedReconnectOnError(err))
 	})
+	t.Run("Need reconnect when the stream ended, whatever the code", func(t *testing.T) {
+		for _, recvErr := range []error{
+			status.Error(codes.DeadlineExceeded, "context deadline exceeded"),
+			status.Error(codes.ResourceExhausted, "too many streams"),
+			fmt.Errorf("not a gRPC status"),
+		} {
+			assert.True(t, NeedReconnectOnError(fmt.Errorf("%w: %w", ErrStreamEnded, recvErr)))
+		}
+	})
 }
