@@ -186,7 +186,7 @@ func (a *Agent) receiveEvents(logCtx *logrus.Entry, stream eventstreamapi.EventS
 			}
 		}
 
-		if a.metrics != nil {
+		if err == nil && a.metrics != nil {
 			// count no of events received from principal
 			a.metrics.EventReceived.Inc()
 		}
@@ -212,7 +212,7 @@ func (a *Agent) sendEvents(logCtx *logrus.Entry, stream eventstreamapi.EventStre
 			}
 		}
 
-		if a.metrics != nil {
+		if err == nil && a.metrics != nil {
 			// count no of events sent to principal
 			a.metrics.EventSent.Inc()
 		}
