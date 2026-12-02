@@ -26,6 +26,7 @@ import (
 
 	"github.com/argoproj-labs/argocd-agent/internal/argocd/cluster"
 	"github.com/argoproj-labs/argocd-agent/internal/backend"
+	kuberepository "github.com/argoproj-labs/argocd-agent/internal/backend/kubernetes/repository"
 	"github.com/argoproj-labs/argocd-agent/internal/backend/mocks"
 	"github.com/argoproj-labs/argocd-agent/internal/config"
 	"github.com/argoproj-labs/argocd-agent/internal/event"
@@ -542,14 +543,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{repo}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepository: {repo},
+		})
 
 		s := newServer(t, mockProjBackend, mockRepoBackend)
 		err := s.sendCurrentStateToAgent(types.NewAgent(agentName, types.AgentModeManaged.String()))
@@ -581,14 +577,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{repoCreds}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepoCreds: {repoCreds},
+		})
 
 		s := newServer(t, mockProjBackend, mockRepoBackend)
 		err := s.sendCurrentStateToAgent(types.NewAgent(agentName, types.AgentModeManaged.String()))
@@ -602,6 +593,47 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		assert.True(t, s.repoToAgents.Get("creds1")[agentName])
 	})
 
+	t.Run("sends repository-write and repo-write-creds for matching project", func(t *testing.T) {
+		proj := generateAppProject("proj1")
+		newWriteSecret := func(name, secretType string) corev1.Secret {
+			return corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      name,
+					Namespace: ns,
+					Labels: map[string]string{
+						common.LabelKeySecretType: secretType,
+					},
+				},
+				Data: map[string][]byte{
+					"project": []byte("proj1"),
+				},
+			}
+		}
+		repoWrite := newWriteSecret("repo-write1", common.LabelValueSecretTypeRepositoryWrite)
+		repoWriteCreds := newWriteSecret("write-creds1", common.LabelValueSecretTypeRepoCredsWrite)
+
+		mockProjBackend := &mocks.AppProject{}
+		mockRepoBackend := &mocks.Repository{}
+		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepositoryWrite: {repoWrite},
+			common.LabelValueSecretTypeRepoCredsWrite:  {repoWriteCreds},
+		})
+
+		s := newServer(t, mockProjBackend, mockRepoBackend)
+		err := s.sendCurrentStateToAgent(types.NewAgent(agentName, types.AgentModeManaged.String()))
+		require.NoError(t, err)
+
+		// 1 project event + 1 repository-write event + 1 repo-write-creds event
+		sendQ := s.queues.SendQ(agentName)
+		assert.Equal(t, 3, sendQ.Len())
+
+		assert.True(t, s.projectToRepos.Get("proj1")["repo-write1"])
+		assert.True(t, s.projectToRepos.Get("proj1")["write-creds1"])
+		assert.True(t, s.repoToAgents.Get("repo-write1")[agentName])
+		assert.True(t, s.repoToAgents.Get("write-creds1")[agentName])
+	})
+
 	t.Run("skips repository whose project was not sent to agent", func(t *testing.T) {
 		proj := generateAppProject("proj1")
 		repo := generateRepoSecret("repo1", "unknown-project")
@@ -609,14 +641,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{repo}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepository: {repo},
+		})
 
 		s := newServer(t, mockProjBackend, mockRepoBackend)
 		err := s.sendCurrentStateToAgent(types.NewAgent(agentName, types.AgentModeManaged.String()))
@@ -642,14 +669,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{repo}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepository: {repo},
+		})
 
 		s := newServer(t, mockProjBackend, mockRepoBackend)
 		err := s.sendCurrentStateToAgent(types.NewAgent(agentName, types.AgentModeManaged.String()))
@@ -667,14 +689,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{repo}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepository: {repo},
+		})
 
 		s := newServer(t, mockProjBackend, mockRepoBackend)
 		err := s.sendCurrentStateToAgent(types.NewAgent(agentName, types.AgentModeManaged.String()))
@@ -693,14 +710,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{repo}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepository: {repo},
+		})
 
 		s := newServer(t, mockProjBackend, mockRepoBackend)
 		err := s.sendCurrentStateToAgent(types.NewAgent(agentName, types.AgentModeManaged.String()))
@@ -719,14 +731,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{repo}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepository: {repo},
+		})
 
 		mockGPGBackend := mocks.NewGPGKey(t)
 		gpgCM := &corev1.ConfigMap{
@@ -755,14 +762,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		mockProjBackend := &mocks.AppProject{}
 		mockRepoBackend := &mocks.Repository{}
 		mockProjBackend.On("List", mock.Anything, mock.Anything).Return([]v1alpha1.AppProject{proj}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepository},
-		}).Return([]corev1.Secret{repo}, nil)
-		mockRepoBackend.On("List", mock.Anything, backend.RepositorySelector{
-			Namespace: ns,
-			Labels:    map[string]string{common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds},
-		}).Return([]corev1.Secret{}, nil)
+		mockRepoListBySecretType(mockRepoBackend, ns, map[string][]corev1.Secret{
+			common.LabelValueSecretTypeRepository: {repo},
+		})
 
 		mockGPGBackend := mocks.NewGPGKey(t)
 		gpgCM := &corev1.ConfigMap{
@@ -784,6 +786,22 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 		sendQ := s.queues.SendQ(agentName)
 		assert.Equal(t, 2, sendQ.Len())
 	})
+}
+
+// mockRepoListBySecretType sets up List on the repository backend mock for each
+// synchronized repository secret type. Types without an entry in secrets return
+// an empty list.
+func mockRepoListBySecretType(m *mocks.Repository, namespace string, secrets map[string][]corev1.Secret) {
+	for _, secretType := range kuberepository.SyncedSecretTypes {
+		list := secrets[secretType]
+		if list == nil {
+			list = []corev1.Secret{}
+		}
+		m.On("List", mock.Anything, backend.RepositorySelector{
+			Namespace: namespace,
+			Labels:    map[string]string{common.LabelKeySecretType: secretType},
+		}).Return(list, nil)
+	}
 }
 
 func Test_cleanupAgentState(t *testing.T) {
