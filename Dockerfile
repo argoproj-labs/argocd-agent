@@ -1,4 +1,4 @@
-FROM docker.io/library/golang:1.25 AS builder
+FROM docker.io/library/golang:1.26 AS builder
 WORKDIR /src
 COPY . .
 RUN make argocd-agent
