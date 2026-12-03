@@ -283,7 +283,13 @@ func (i *Informer[T]) Stop() error {
 
 // HasSynced returns true if the informer is synced
 func (i *Informer[T]) HasSynced() bool {
-	return i.informer.HasSynced()
+	if !i.informer.HasSynced() {
+		return false
+	}
+	if i.evHandler != nil {
+		return i.evHandler.HasSynced()
+	}
+	return true
 }
 
 // WaitForSync blocks until either the informer has synced, or the context ctx
