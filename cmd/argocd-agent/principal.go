@@ -380,6 +380,8 @@ func NewPrincipalRunCommand() *cobra.Command {
 			if err := validateAuthTLSPairing(authMethod, insecurePlaintext); err != nil {
 				cmdutil.Fatal("%v", err)
 			}
+
+			//nolint:staticcheck // SA1019 - WithRequireClientCerts is deprecated but still honored during deprecation
 			opts = append(opts, principal.WithRequireClientCerts(authMethod == auth.MethodMTLS || requireClientCerts))
 
 			switch authMethod {
