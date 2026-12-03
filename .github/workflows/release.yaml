@@ -100,7 +100,7 @@ jobs:
 
       - name: Push image to registry
         id: push
-        uses: redhat-actions/push-to-registry@5ed88d269cf581ea9ef6dd6806d01562096bee9c # v2.8.0
+        uses: redhat-actions/push-to-registry@94ade333c38ecc0e60e94785125d9a52ca423b37 # v2.8.0
         with:
           registry: ${{ needs.setup-variables.outputs.image_repository }}
           image: ${{ needs.setup-variables.outputs.image_namespace }}/${{ needs.setup-variables.outputs.image_name }}
