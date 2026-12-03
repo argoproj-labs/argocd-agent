@@ -163,7 +163,7 @@ jobs:
         run: git fetch --force --tags
 
       - name: Install git-cliff
-        uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182 # v2.69.10
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: git-cliff@2.12.0
 
