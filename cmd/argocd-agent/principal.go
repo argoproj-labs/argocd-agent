@@ -202,6 +202,12 @@ func NewPrincipalRunCommand() *cobra.Command {
 				}
 			}
 
+			if requireClientCerts {
+				logrus.Warn("--require-client-certs (ARGOCD_PRINCIPAL_TLS_CLIENT_CERT_REQUIRE) is deprecated and will be removed in a future release. " +
+					"The setting is still honored for now. It is redundant with mtls: authentication, which always requires client certificates. " +
+					"Leave it unset or false for spiffe-jwt:. If you rely on it with another authentication method, migrate before it is removed.")
+			}
+
 			opts = append(opts, principal.WithSubsystemLoggers(subLoggers.ResourceProxyLogger, subLoggers.RedisProxyLogger, subLoggers.GrpcEventLogger))
 
 			cmdutil.ParseFullDetail(fullDetailCategories)
@@ -310,7 +316,6 @@ func NewPrincipalRunCommand() *cobra.Command {
 				logrus.Info("TLS Hot Reloading disabled due to SPIRE or insecurePlaintext being enabled")
 			}
 
-			opts = append(opts, principal.WithRequireClientCerts(requireClientCerts))
 			opts = append(opts, principal.WithClientCertSubjectMatch(clientCertSubjectMatch))
 
 			if tlsMinVersion != "" {
@@ -375,6 +380,7 @@ func NewPrincipalRunCommand() *cobra.Command {
 			if err := validateAuthTLSPairing(authMethod, insecurePlaintext); err != nil {
 				cmdutil.Fatal("%v", err)
 			}
+			opts = append(opts, principal.WithRequireClientCerts(authMethod == auth.MethodMTLS || requireClientCerts))
 
 			switch authMethod {
 			case auth.MethodMTLS:
@@ -402,11 +408,6 @@ func NewPrincipalRunCommand() *cobra.Command {
 				err = authMethods.RegisterMethod(auth.MethodMTLS, mtlsauth)
 				if err != nil {
 					cmdutil.Fatal("Could not register mtls auth method: %v", err)
-				}
-				// The mtls authentication method requires the use of client
-				// certificates, so make them mandatory.
-				if !requireClientCerts {
-					opts = append(opts, principal.WithRequireClientCerts(true))
 				}
 			case auth.MethodUserPass:
 				userauth := userpass.NewUserPassAuthentication(authConfig)
@@ -653,7 +654,7 @@ func NewPrincipalRunCommand() *cobra.Command {
 		"Path to a file containing the root CA certificate for verifying client certs of agents")
 	command.Flags().BoolVar(&requireClientCerts, "require-client-certs",
 		env.BoolWithDefault("ARGOCD_PRINCIPAL_TLS_CLIENT_CERT_REQUIRE", false),
-		"Whether to require agents to present a client certificate")
+		"Deprecated. Still honored for now; automatic with mTLS. Leave unset for SPIRE JWT; migrate other uses before removal")
 	command.Flags().BoolVar(&clientCertSubjectMatch, "client-cert-subject-match",
 		env.BoolWithDefault("ARGOCD_PRINCIPAL_TLS_CLIENT_CERT_MATCH_SUBJECT", false),
 		"Whether a client cert's subject must match the agent name")
