@@ -269,6 +269,34 @@ func Test_Lister(t *testing.T) {
 	})
 }
 
+func Test_WaitForSync_WaitsForHandlers(t *testing.T) {
+	client := fake.NewSimpleClientset(apps[0])
+	var handlerDone atomic.Bool
+	i, err := NewInformer[*v1alpha1.Application](context.TODO(),
+		WithListHandler[*v1alpha1.Application](func(ctx context.Context, opts v1.ListOptions) (runtime.Object, error) {
+			return client.ArgoprojV1alpha1().Applications("argocd").List(ctx, opts)
+		}),
+		WithWatchHandler[*v1alpha1.Application](func(ctx context.Context, opts v1.ListOptions) (watch.Interface, error) {
+			return client.ArgoprojV1alpha1().Applications("argocd").Watch(ctx, opts)
+		}),
+		WithAddHandler[*v1alpha1.Application](func(obj *v1alpha1.Application) {
+			// Simulate a handler that takes a while to update external
+			// bookkeeping. The cache is synced well before this completes.
+			time.Sleep(500 * time.Millisecond)
+			handlerDone.Store(true)
+		}),
+	)
+	require.NoError(t, err)
+	require.NotNil(t, i)
+
+	go i.Start(context.TODO())
+	defer i.Stop()
+
+	require.NoError(t, i.WaitForSync(context.TODO()))
+	assert.True(t, handlerDone.Load(),
+		"WaitForSync must not return before the Add handler has finished processing the initial list")
+}
+
 func init() {
 	logrus.SetLevel(logrus.TraceLevel)
 	settings.ConfigureGoClientFeatures()
