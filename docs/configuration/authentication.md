@@ -232,15 +232,15 @@ argocd-agent agent --creds="header:"
 |-----------------|--------------|-------|-------|
 | `--insecure-plaintext=true` + `--auth=header:...` | `--creds=header:` | Yes | Service mesh handles mTLS |
 | `--insecure-plaintext=false` + `--auth=mtls:...` | `--creds=mtls:` | Yes | Direct mTLS to principal |
-| `--spire-agent-socket=...` + `--spire-auth-method=jwt` | `--spire-agent-socket=...` + `--spire-auth-method=jwt` | Yes | SPIRE JWT-SVID authentication |
-| `--spire-agent-socket=...` + `--spire-auth-method=mtls` | `--spire-agent-socket=...` + `--spire-auth-method=mtls` | Yes | SPIRE X.509-SVID mTLS authentication |
+| `--spire-agent-socket=...` + `--spire-auth-method=jwt` | `--spire-agent-socket=...` + `--spire-auth-method=jwt` + `--spire-principal-id=...` | Yes | SPIRE JWT-SVID authentication |
+| `--spire-agent-socket=...` + `--spire-auth-method=mtls` | `--spire-agent-socket=...` + `--spire-auth-method=mtls` + `--spire-principal-id=...` | Yes | SPIRE X.509-SVID mTLS authentication |
 | `--spire-agent-socket=...` (no `--spire-auth-method`) | Any | **No** | `--spire-auth-method` is required when SPIRE is enabled |
 | `--insecure-plaintext=true` + `--auth=mtls:...` | Any | **No** | No client certs in plaintext mode |
 | `--insecure-plaintext=false` + `--auth=header:...` | Any | **No** | Headers not injected without mesh |
 
 ## Authentication with SPIRE
 
-When SPIRE is enabled (`--spire-agent-socket`), TLS is handled by SPIRE-issued X.509 SVIDs. The `--spire-auth-method` flag controls how agents authenticate to the principal. Two methods are supported:
+In both SPIRE modes, the agent verifies the principal's X.509-SVID against its trust bundle and requires an exact match with `--spire-principal-id`. Set this flag to the full SPIFFE ID registered for your principal. The `--spire-auth-method` flag controls how the agent authenticates itself to the principal.
 
 ### JWT mode (`--spire-auth-method jwt`)
 
@@ -261,6 +261,7 @@ principal.spire.auth-method: "jwt"
 # ConfigMap (argocd-agent-params)
 agent.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
 agent.spire.auth-method: "jwt"
+agent.spire.principal-id: "spiffe://example.org/argocd/principal"
 # Creds defaults to spiffe-jwt:
 ```
 
@@ -283,6 +284,7 @@ principal.spire.auth-method: "mtls"
 # ConfigMap (argocd-agent-params)
 agent.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
 agent.spire.auth-method: "mtls"
+agent.spire.principal-id: "spiffe://example.org/argocd/principal"
 # Creds defaults to mtls:
 ```
 

@@ -65,17 +65,36 @@ func IsProcessRunning(processName string, t *testing.T) bool {
 	return false
 }
 
+const processLogFile = "/tmp/argocd-agent-e2e-process-output.log"
+
+// ProcessLogOffset returns the current end of the shared Goreman log.
+func ProcessLogOffset(t testing.TB) int64 {
+	t.Helper()
+	info, err := os.Stat(processLogFile)
+	require.NoError(t, err)
+	return info.Size()
+}
+
 // VerifyProcessLogs checks if expected messages are present in process logs.
 func VerifyProcessLogs(t testing.TB, processName string, requiredMessages []string) {
 	t.Helper()
+	VerifyProcessLogsSince(t, processName, 0, requiredMessages)
+}
+
+// VerifyProcessLogsSince checks output written after the given byte offset.
+func VerifyProcessLogsSince(t testing.TB, processName string, offset int64, requiredMessages []string) {
+	t.Helper()
 	prefix := processName + " | "
 	require.Eventually(t, func() bool {
-		content, err := os.ReadFile("/tmp/argocd-agent-e2e-process-output.log")
+		content, err := os.ReadFile(processLogFile)
 		if err != nil {
 			t.Logf("reading process log for %s: %v", processName, err)
 			return false
 		}
-		lines := strings.Split(string(content), "\n")
+		if int64(len(content)) < offset {
+			return false
+		}
+		lines := strings.Split(string(content[offset:]), "\n")
 		for _, msg := range requiredMessages {
 			found := false
 			for _, line := range lines {

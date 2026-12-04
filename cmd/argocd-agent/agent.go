@@ -40,6 +40,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"github.com/spiffe/go-spiffe/v2/spiffeid"
 )
 
 // NewAgentRunCommand returns a new agent run command.
@@ -123,8 +124,9 @@ func NewAgentRunCommand() *cobra.Command {
 		adoptionPolicy string
 
 		// SPIRE integration
-		spireAgentSocket string
-		spireAuthMethod  string
+		spireAgentSocket  string
+		spireAuthMethod   string
+		spirePrincipalIDs []string
 	)
 	command := &cobra.Command{
 		Use:   "agent",
@@ -236,13 +238,27 @@ func NewAgentRunCommand() *cobra.Command {
 
 			// Configure TLS: SPIRE, plaintext, or static certs
 			if spireAgentSocket != "" {
+				if len(spirePrincipalIDs) == 0 {
+					cmdutil.Fatal("--spire-principal-id is required when --spire-agent-socket is set")
+				}
+				principalIDs := make([]spiffeid.ID, 0, len(spirePrincipalIDs))
+				for _, value := range spirePrincipalIDs {
+					id, err := spiffeid.FromString(strings.TrimSpace(value))
+					if err != nil {
+						cmdutil.Fatal("Invalid --spire-principal-id entry %q: %v", value, err)
+					}
+					if id.Path() == "" {
+						cmdutil.Fatal("--spire-principal-id entry %q must include the principal workload path", value)
+					}
+					principalIDs = append(principalIDs, id)
+				}
 				logrus.Infof("Using SPIRE for TLS credentials (socket: %s)", spireAgentSocket)
 				spireSource, err := spire.New(ctx, spireAgentSocket)
 				if err != nil {
 					cmdutil.Fatal("Failed to connect to SPIRE Agent: %v", err)
 				}
 				defer spireSource.Close()
-				remoteOpts = append(remoteOpts, client.WithSPIRE(spireSource, spireAuthMethod == "mtls"))
+				remoteOpts = append(remoteOpts, client.WithSPIRE(spireSource, spireAuthMethod == "mtls", principalIDs...))
 				if creds == "" {
 					switch spireAuthMethod {
 					case "mtls":
@@ -586,6 +602,10 @@ func NewAgentRunCommand() *cobra.Command {
 	command.Flags().StringVar(&spireAuthMethod, "spire-auth-method",
 		env.StringWithDefault("ARGOCD_AGENT_SPIRE_AUTH_METHOD", nil, ""),
 		"SPIFFE authentication method (required when --spire-agent-socket is set): 'jwt' uses JWT-SVIDs (for federated SPIRE), 'mtls' uses X.509-SVIDs (for centralized SPIRE)")
+
+	command.Flags().StringSliceVar(&spirePrincipalIDs, "spire-principal-id",
+		env.StringSliceWithDefault("ARGOCD_AGENT_SPIRE_PRINCIPAL_ID", nil, nil),
+		"Comma-separated SPIFFE IDs allowed for the principal (required when --spire-agent-socket is set)")
 
 	command.Flags().StringVar(&kubeConfig, "kubeconfig", "", "Path to a kubeconfig file to use")
 	command.Flags().StringVar(&kubeContext, "kubecontext", "", "Override the default kube context")
