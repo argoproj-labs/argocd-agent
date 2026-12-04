@@ -1,6 +1,6 @@
 # argocd-agent-principal
 
-![Version: 0.3.8](https://img.shields.io/badge/Version-0.3.8-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v0.10.0](https://img.shields.io/badge/AppVersion-v0.10.0-informational?style=flat-square)
+![Version: 0.3.9](https://img.shields.io/badge/Version-0.3.9-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v0.10.0](https://img.shields.io/badge/AppVersion-v0.10.0-informational?style=flat-square)
 
 Argo CD Agent Principal component for multi-cluster application management
 
@@ -70,7 +70,7 @@ Kubernetes: `>=1.24.0-0`
 | principal.jwt.secretName | string | `"argocd-agent-jwt"` | Name of the Secret containing the JWT signing key. |
 | principal.keepAlive.minInterval | string | `"0"` | Minimum keep-alive interval for gRPC connections. |
 | principal.labelSelector | string | `""` | Kubernetes label selector to restrict which resources the principal watches. |
-| principal.listen.host | string | `"127.0.0.1"` | Interface address to listen on. Use "127.0.0.1" for header-based auth (prevents bypass); use "" (all interfaces) only with mTLS. |
+| principal.listen.host | string | `""` | Interface address to listen on. Empty means all interfaces. Header-based auth requires an explicit value, and the service mesh must be the only thing able to reach the principal: "0.0.0.0" when a sidecar (Istio, Linkerd) forwards to the pod IP, "127.0.0.1" only when the proxy that sets the header connects over localhost. |
 | principal.listen.port | int | `8443` | gRPC server port. |
 | principal.log.format | string | `"text"` | Log format (text or json). |
 | principal.log.fullDetail | string | `""` | Comma-separated full-detail logging categories (all, actions, events, informers). Very verbose; for debugging only. Applied at runtime: editing principal.log.full-detail in the params ConfigMap takes effect without a restart. |

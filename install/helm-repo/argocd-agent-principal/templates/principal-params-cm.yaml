@@ -8,6 +8,8 @@ metadata:
 data:
   # principal.listen.host: The interface address to listen on. Leave empty
   # for all interfaces.
+  # SECURITY WARNING: Header-based authentication requires an explicit value,
+  # and the service mesh must be the only thing able to reach the principal.
   # Default: ""
   # When SPIRE is enabled, listen on all interfaces since agents connect remotely.
   principal.listen.host: {{ if .Values.principal.spire.enabled }}""{{ else }}{{ .Values.principal.listen.host | quote }}{{ end }}
