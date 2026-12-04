@@ -16,6 +16,7 @@ package appproject
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -35,6 +36,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ktypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/util/retry"
 )
 
@@ -529,7 +531,6 @@ func isDenyPattern(pattern string) bool {
 // We don't have to check for deny patterns because we only construct the agent specific AppProject
 // if the agent name matches the AppProject's destinations.
 func AgentSpecificAppProject(appProject v1alpha1.AppProject, agent string, dstMapping bool, mode types.AgentMode) v1alpha1.AppProject {
-
 	// Only keep the destinations that are relevant to the given agent
 	filteredDst := []v1alpha1.ApplicationDestination{}
 	for _, dst := range appProject.Spec.Destinations {
@@ -614,6 +615,35 @@ func agentSpecificDestinationServiceAccounts(destSAs []v1alpha1.ApplicationDesti
 	}
 
 	return filtered
+}
+
+// HashAgentName returns the first 8 characters in a sha256 hash of the provided agent name
+func HashAgentName(agent string) string {
+	sum := sha256.Sum256([]byte(agent))
+	return fmt.Sprintf("%x", sum[:4])
+}
+
+// PrefixedName creates a collison free name for an app project. This name is the concatenation
+// of the agent's name, a hash of the agent's name, and the project's name.
+func PrefixedName(agent, project string) (string, error) {
+	hash := HashAgentName(agent)
+	project = agent + "-" + hash + "-" + project
+	if len(project) > validation.DNS1123LabelMaxLength {
+		return "", fmt.Errorf("agent prefixed project name cannot be longer than %d characters: %s",
+			validation.DNS1123LabelMaxLength, project)
+	}
+	return project, nil
+}
+
+// LocalName converts a prefixed principal-side AppProject name to the agent's local name.
+// If the name does not carry this agent's prefix (the name sent is already local), it is returned unchanged.
+func LocalName(agent, prefixed string) (string, error) {
+	hash := HashAgentName(agent)
+	prefix := agent + "-" + hash + "-"
+	if strings.HasPrefix(prefixed, prefix) {
+		return strings.TrimPrefix(prefixed, prefix), nil
+	}
+	return prefixed, nil
 }
 
 func log() *logrus.Entry {

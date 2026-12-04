@@ -16,8 +16,10 @@ package appproject
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	goerrors "errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -1692,6 +1694,81 @@ func TestAgentSpecificDestinationServiceAccounts(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func Test_HashAgentName(t *testing.T) {
+	agent := "agent"
+	sum := sha256.Sum256([]byte(agent))
+	expectedHash := fmt.Sprintf("%x", sum[:4])
+	hash := HashAgentName(agent)
+	assert.Equal(t, expectedHash, hash)
+}
+
+func Test_AppProjectPrefixedName(t *testing.T) {
+	t.Run("name produced contains hash of agent name and is in correct format", func(t *testing.T) {
+		agent := "agent"
+		project := "project"
+		hash := HashAgentName(agent)
+
+		prefixedName, err := PrefixedName(agent, project)
+		assert.Equal(t, agent+"-"+hash+"-"+project, prefixedName, "format should be in the form of agentName-hash-projectName")
+		assert.NoError(t, err)
+	})
+
+	t.Run("error is returned if the name is too long", func(t *testing.T) {
+		agent := "agent"
+		project := strings.Repeat("test", 100)
+	
+		prefixedName, err := PrefixedName(agent, project)
+		assert.Empty(t, prefixedName)
+		assert.Error(t, err)
+	})
+
+	t.Run("collisons do not occur", func(t *testing.T) {
+		agent := "agent"
+		project := "dev-project"
+		prefixedName, err := PrefixedName(agent, project)
+		assert.NotEmpty(t, prefixedName)
+		assert.NoError(t, err)
+
+		devAgent := "agent-dev"
+		devProject := "project"
+		devPrefixedName, err := PrefixedName(devAgent, devProject)
+		assert.NotEmpty(t, devPrefixedName)
+		assert.NoError(t, err)
+
+		assert.NotEqual(t, prefixedName, devPrefixedName)
+	})
+}
+
+func Test_AppProjectLocalName(t *testing.T) {
+	t.Run("returns local project name from prefixed name", func(t *testing.T) {
+		agent := "agent"
+		project := "project"
+		hash := HashAgentName(agent)
+		prefixedName := agent + "-" + hash + "-" + project
+
+		localProject, err := LocalName(agent, prefixedName)
+		assert.Equal(t, project, localProject)
+		assert.NoError(t, err)
+	})
+
+	t.Run("returns name unchanged when it is already local", func(t *testing.T) {
+		localProject, err := LocalName("agent", "project")
+		assert.Equal(t, "project", localProject)
+		assert.NoError(t, err)
+	})
+
+	t.Run("returns name unchanged when prefix belongs to a different agent", func(t *testing.T) {
+		agent := "agent"
+		project := "project"
+		otherPrefixed, err := PrefixedName("agent-other", project)
+		require.NoError(t, err)
+
+		localProject, err := LocalName(agent, otherPrefixed)
+		assert.Equal(t, otherPrefixed, localProject)
+		assert.NoError(t, err)
+	})
 }
 
 func init() {

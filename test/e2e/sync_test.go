@@ -21,6 +21,7 @@ import (
 
 	"github.com/argoproj-labs/argocd-agent/test/e2e/fixture"
 	synccommon "github.com/argoproj/argo-cd/gitops-engine/v3/pkg/sync/common"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj/argo-cd/v3/pkg/apiclient/application"
 	argoapp "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/suite"
@@ -246,7 +247,8 @@ func (suite *SyncTestSuite) Test_SyncAutonomous() {
 	requires.NoError(err)
 	app.Spec.Destination.Name = "agent-autonomous"
 	app.Spec.Destination.Server = ""
-	app.Spec.Project = "agent-autonomous-default"
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "default")
+	app.Spec.Project = prefixedName
 	requires.Equal(&app.Spec, &papp.Spec)
 
 	// Modify the application on the autonomous-agent and ensure the change is

@@ -27,6 +27,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/kube"
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/manager/application"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/internal/metrics"
 	"github.com/argoproj-labs/argocd-agent/internal/namedlock"
 	"github.com/argoproj-labs/argocd-agent/internal/resync"
@@ -42,7 +43,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/util/workqueue"
 )
@@ -210,7 +210,7 @@ func (s *Server) processApplicationEvent(ctx context.Context, agentName string, 
 		}
 
 		// AppProjects from the autonomous agents are prefixed with the agent name
-		incoming.Spec.Project, err = agentPrefixedProjectName(incoming.Spec.Project, agentName)
+		incoming.Spec.Project, err = appproject.PrefixedName(agentName, incoming.Spec.Project)
 		if err != nil {
 			return fmt.Errorf("could not prefix project name: %w", err)
 		}
@@ -544,7 +544,6 @@ func processAppProjectEventRoleLine(policyLineInputParam string, roleName string
 	}
 
 	return strings.Join(fields, ",")
-
 }
 
 func (s *Server) processAppProjectEvent(ctx context.Context, agentName string, ev *cloudevents.Event) error {
@@ -570,7 +569,8 @@ func (s *Server) processAppProjectEvent(ctx context.Context, agentName string, e
 	// AppProjects coming from different autonomous agents could have the same name,
 	// so we prefix the project name with the agent name
 	if agentMode.IsAutonomous() {
-		incoming.Name, err = agentPrefixedProjectName(incoming.Name, agentName)
+
+		incoming.Name, err = appproject.PrefixedName(agentName, incoming.Name)
 		if err != nil {
 			return fmt.Errorf("could not prefix project name: %w", err)
 		}
@@ -907,10 +907,10 @@ func (s *Server) processIncomingResourceResyncEvent(ctx context.Context, agentNa
 		}
 
 		// For autonomous agents, the agent sends RequestUpdate with the local AppProject name (e.g., "sample"),
-		// but the principal stores it with a prefixed name (e.g., "agent-autonomous-sample").
+		// but the principal stores it with a prefixed name and a hash of the agent name to avoid collisons (e.g., "agent-autonomous-abcdefgh-sample").
 		// We need to add the prefix before looking it up locally.
 		if agentMode == types.AgentModeAutonomous && incoming.Kind == "AppProject" {
-			prefixedName, err := agentPrefixedProjectName(incoming.Name, agentName)
+			prefixedName, err := appproject.PrefixedName(agentName, incoming.Name)
 			if err != nil {
 				return fmt.Errorf("could not prefix project name: %w", err)
 			}
@@ -1073,15 +1073,6 @@ func (s *Server) createNamespaceIfNotExist(ctx context.Context, name string) (bo
 		}
 	}
 	return false, nil
-}
-
-func agentPrefixedProjectName(project, agent string) (string, error) {
-	project = agent + "-" + project
-	if len(project) > validation.DNS1123SubdomainMaxLength {
-		return "", fmt.Errorf("agent prefixed project name cannot be longer than %d characters: %s",
-			validation.DNS1123SubdomainMaxLength, project)
-	}
-	return project, nil
 }
 
 // assertManagedAgentOwnsApp verifies that the incoming Application identified by
