@@ -308,6 +308,12 @@ spec:
                 name: {{ include "argocd-agent-agent.paramsConfigMapName" . }}
                 key: agent.spire.auth-method
                 optional: true
+          - name: ARGOCD_AGENT_SPIRE_PRINCIPAL_ID
+            valueFrom:
+              configMapKeyRef:
+                name: {{ include "argocd-agent-agent.paramsConfigMapName" . }}
+                key: agent.spire.principal-id
+                optional: true
           ports:
             - name: metrics
               containerPort: {{ .Values.metricsPort }}

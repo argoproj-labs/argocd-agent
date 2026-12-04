@@ -22,6 +22,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"maps"
 	"math/big"
 	"net"
 	"net/url"
@@ -38,6 +39,9 @@ import (
 // Server is a fake SPIFFE Workload API gRPC server that issues SVIDs from an in-memory CA.
 type Server struct {
 	workloadPB.UnimplementedSpiffeWorkloadAPIServer
+	// FederatedBundles holds additional X.509 bundles to serve, keyed by trust domain URI.
+	FederatedBundles map[string][]byte
+
 	grpcServer  *grpc.Server
 	listener    net.Listener
 	caCert      *x509.Certificate
@@ -132,6 +136,7 @@ func (s *Server) Stop() {
 // disconnects, matching real SPIRE Agent behavior.
 func (s *Server) FetchX509SVID(_ *workloadPB.X509SVIDRequest, stream grpc.ServerStreamingServer[workloadPB.X509SVIDResponse]) error {
 	resp := &workloadPB.X509SVIDResponse{
+		FederatedBundles: s.FederatedBundles,
 		Svids: []*workloadPB.X509SVID{
 			{
 				SpiffeId:    s.spiffeID,
@@ -158,6 +163,7 @@ func (s *Server) FetchX509Bundles(_ *workloadPB.X509BundlesRequest, stream grpc.
 			s.trustDomain: s.caCert.Raw,
 		},
 	}
+	maps.Copy(resp.Bundles, s.FederatedBundles)
 
 	if err := stream.Send(resp); err != nil {
 		return err

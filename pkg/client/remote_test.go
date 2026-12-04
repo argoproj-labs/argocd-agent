@@ -32,16 +32,20 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/auth"
 	"github.com/argoproj-labs/argocd-agent/internal/auth/userpass"
 	"github.com/argoproj-labs/argocd-agent/internal/issuer"
+	"github.com/argoproj-labs/argocd-agent/internal/spire"
 	"github.com/argoproj-labs/argocd-agent/pkg/api/grpc/authapi"
 	"github.com/argoproj-labs/argocd-agent/pkg/api/grpc/versionapi"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/argoproj-labs/argocd-agent/principal"
 	"github.com/argoproj-labs/argocd-agent/test/fake/kube"
+	fakespire "github.com/argoproj-labs/argocd-agent/test/fake/spire"
 	"github.com/argoproj-labs/argocd-agent/test/fake/testcerts"
+	"github.com/spiffe/go-spiffe/v2/spiffeid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/stats"
 	"google.golang.org/grpc/status"
 )
@@ -109,6 +113,111 @@ func Test_Connect(t *testing.T) {
 		assert.Nil(t, r.conn)
 	})
 
+}
+
+func startTestSPIRESource(t *testing.T, srv *fakespire.Server) *spire.Source {
+	t.Helper()
+	socket := path.Join(t.TempDir(), "spire.sock")
+	require.NoError(t, srv.Listen(socket))
+	go func() { _ = srv.Serve() }()
+	t.Cleanup(srv.Stop)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	source, err := spire.New(ctx, "unix://"+socket)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = source.Close() })
+	return source
+}
+
+type countingAuthServer struct {
+	authapi.UnimplementedAuthenticationServer
+	calls atomic.Int32
+}
+
+func (s *countingAuthServer) Authenticate(context.Context, *authapi.AuthRequest) (*authapi.AuthResponse, error) {
+	s.calls.Add(1)
+	return &authapi.AuthResponse{}, nil
+}
+
+func TestSPIREPrincipalIdentity(t *testing.T) {
+	t.Run("single principal", func(t *testing.T) { testSPIREPrincipalIdentity(t, false) })
+	t.Run("HA principals", func(t *testing.T) { testSPIREPrincipalIdentity(t, true) })
+}
+
+func testSPIREPrincipalIdentity(t *testing.T, allowStandby bool) {
+	principalID := spiffeid.RequireFromString("spiffe://hub.test/principal")
+	standbyID := spiffeid.RequireFromString("spiffe://federated.test/principal")
+	allowedIDs := []spiffeid.ID{principalID}
+	if allowStandby {
+		allowedIDs = append(allowedIDs, standbyID)
+	}
+	principal, err := fakespire.New(principalID.String(), nil, nil, nil)
+	require.NoError(t, err)
+	rotated, err := fakespire.New(principalID.String(), principal.CACert(), principal.CAKey(), nil)
+	require.NoError(t, err)
+	otherWorkload, err := fakespire.New("spiffe://hub.test/other", principal.CACert(), principal.CAKey(), nil)
+	require.NoError(t, err)
+	federated, err := fakespire.New(standbyID.String(), nil, nil, nil)
+	require.NoError(t, err)
+	agent, err := fakespire.New("spiffe://hub.test/agent", principal.CACert(), principal.CAKey(), nil)
+	require.NoError(t, err)
+	agent.FederatedBundles = map[string][]byte{"spiffe://federated.test": federated.CACert().Raw}
+	agentSource := startTestSPIRESource(t, agent)
+	clientCAs, err := agentSource.TrustBundle()
+	require.NoError(t, err)
+
+	cases := []struct {
+		name   string
+		source *spire.Source
+		accept bool
+	}{
+		{"principal", startTestSPIRESource(t, principal), true},
+		{"rotated certificate", startTestSPIRESource(t, rotated), true},
+		{"standby in trusted federated domain", startTestSPIRESource(t, federated), allowStandby},
+		{"different path", startTestSPIRESource(t, otherWorkload), false},
+	}
+	for _, mode := range []string{"jwt", "mtls"} {
+		t.Run(mode, func(t *testing.T) {
+			var current atomic.Pointer[spire.Source]
+			serverTLS := &tls.Config{GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+				return current.Load().GetCertificate()(hello)
+			}}
+			if mode == "mtls" {
+				serverTLS.ClientAuth = tls.RequireAndVerifyClientCert
+				serverTLS.ClientCAs = clientCAs
+			}
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			server := grpc.NewServer(grpc.Creds(credentials.NewTLS(serverTLS)))
+			handler := &countingAuthServer{}
+			authapi.RegisterAuthenticationServer(server, handler)
+			go func() { _ = server.Serve(listener) }()
+			defer server.Stop()
+
+			remote, err := NewRemote("127.0.0.1", listener.Addr().(*net.TCPAddr).Port,
+				WithSPIRE(agentSource, mode == "mtls", allowedIDs...))
+			require.NoError(t, err)
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					current.Store(tc.source)
+					before := handler.calls.Load()
+					ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+					defer cancel()
+					conn, err := remote.newClientConn(ctx)
+					require.NoError(t, err)
+					defer conn.Close()
+					_, err = authapi.NewAuthenticationClient(conn).Authenticate(ctx, &authapi.AuthRequest{})
+					if tc.accept {
+						require.NoError(t, err)
+						require.Equal(t, before+1, handler.calls.Load())
+					} else {
+						require.ErrorContains(t, err, "unexpected ID")
+						require.Equal(t, before, handler.calls.Load())
+					}
+				})
+			}
+		})
+	}
 }
 
 // grpcConnTracker counts transport connections opened and closed on a gRPC server.

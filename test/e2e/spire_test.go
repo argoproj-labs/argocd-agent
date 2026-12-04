@@ -181,6 +181,22 @@ func (suite *SpireTestSuite) Test_AgentsConnectWhenSPIREIsEnabled() {
 	}, 60*time.Second, 2*time.Second, "app should become Synced and Healthy")
 }
 
+func (suite *SpireTestSuite) Test_AgentRejectsUnexpectedPrincipalID() {
+	t := suite.T()
+	fixture.CheckReadiness(t, fixture.AgentManagedName)
+	suite.Require().NoError(suite.spireEnv.WriteEnvVarsWithPrincipalID(suite.authMethod, "spiffe://e2e.test/other-principal"))
+	defer func() {
+		suite.Require().NoError(suite.spireEnv.WriteEnvVarsWithAuthMethod(suite.authMethod))
+		fixture.RestartAgent(t, fixture.AgentManagedName)
+		fixture.CheckReadiness(t, fixture.AgentManagedName)
+	}()
+
+	offset := fixture.ProcessLogOffset(t)
+	fixture.RestartAgent(t, fixture.AgentManagedName)
+	fixture.VerifyProcessLogsSince(t, fixture.AgentManagedName, offset, []string{"unexpected ID"})
+	fixture.IsNotReady(t, fixture.AgentManagedName)
+}
+
 func (suite *SpireTestSuite) TearDownSuite() {
 	if suite.spireEnv != nil {
 		suite.spireEnv.Stop()

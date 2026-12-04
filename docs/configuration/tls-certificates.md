@@ -453,10 +453,14 @@ principal:
 
 ### Step 5: Configure the agent
 
+!!! important "Upgrading an existing SPIRE deployment"
+    Set `spire.principalID` in the agent Helm values for the upgrade, or set `ARGOCD_AGENT_SPIRE_PRINCIPAL_ID` on the agent Deployment before rolling out the new agent. Use the full SPIFFE ID from the principal's SPIRE registration entry, including its trust domain and workload path. The agent requires this setting at startup in both JWT and mTLS modes.
+
 ```yaml
 # ConfigMap (argocd-agent-params)
 agent.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
 agent.spire.auth-method: "jwt"   # or "mtls"
+agent.spire.principal-id: "spiffe://example.org/argocd/principal"
 ```
 
 When SPIRE is enabled, the agent automatically:
@@ -472,12 +476,13 @@ When SPIRE is enabled, the agent automatically:
 spire:
   enabled: true
   authMethod: "jwt"   # or "mtls"
+  principalID: "spiffe://example.org/argocd/principal"
   mountMethod: hostPath  # or "csi" for the SPIFFE CSI driver
 ```
 
 ### Step 6: Create SPIRE registration entries
 
-Register the principal and each agent with the SPIRE Server. The SPIFFE IDs must follow the pattern that matches the principal's auth regex.
+Reserve the configured principal SPIFFE ID for the principal workload and its replicas. Register each agent with a SPIFFE ID that matches the principal's authentication regex.
 
 !!! warning "One entry per SPIRE Agent (per node)"
     Each node runs its own SPIRE Agent with a unique SPIFFE ID. A registration entry only applies to workloads attested by the specific agent in its `parentID`. Since pods can be scheduled on any node, create one entry **per SPIRE Agent** in the cluster.
@@ -546,6 +551,7 @@ kubectl logs deploy/argocd-agent-agent -n argocd | grep -iE "spire|auth|jwt|svid
 | `principal.spire.auth-method` | `ARGOCD_PRINCIPAL_SPIRE_AUTH_METHOD` | Authentication method: `jwt` or `mtls` |
 | `agent.spire.socket-path` | `ARGOCD_AGENT_SPIRE_AGENT_SOCKET` | SPIRE Workload API socket URI on the agent |
 | `agent.spire.auth-method` | `ARGOCD_AGENT_SPIRE_AUTH_METHOD` | Authentication method: `jwt` or `mtls` |
+| `agent.spire.principal-id` | `ARGOCD_AGENT_SPIRE_PRINCIPAL_ID` | Full SPIFFE ID expected in the principal's X.509-SVID |
 | — | `ARGOCD_PRINCIPAL_ENABLE_SELF_CLUSTER_REGISTRATION` | Enable self-registration (required for SPIRE) |
 | — | `ARGOCD_PRINCIPAL_SELF_REGISTRATION_CLIENT_CERT_SECRET` | Shared client cert secret name for self-registration |
 
