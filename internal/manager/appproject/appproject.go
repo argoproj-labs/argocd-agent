@@ -624,13 +624,13 @@ func HashAgentName(agent string) string {
 }
 
 // PrefixedName creates a collison free name for an app project. This name is the concatenation
-// of the agent's name, a hash of the agent's name, and the project's name.
+// of a hash of the agent's name, the agent's name, and the project's name.
 func PrefixedName(agent, project string) (string, error) {
 	hash := HashAgentName(agent)
-	project = agent + "-" + hash + "-" + project
-	if len(project) > validation.DNS1123LabelMaxLength {
+	project = hash + "-" + agent + "-" + project
+	if len(project) > validation.DNS1123SubdomainMaxLength {
 		return "", fmt.Errorf("agent prefixed project name cannot be longer than %d characters: %s",
-			validation.DNS1123LabelMaxLength, project)
+			validation.DNS1123SubdomainMaxLength, project)
 	}
 	return project, nil
 }
@@ -639,7 +639,7 @@ func PrefixedName(agent, project string) (string, error) {
 // If the name does not carry this agent's prefix (the name sent is already local), it is returned unchanged.
 func LocalName(agent, prefixed string) (string, error) {
 	hash := HashAgentName(agent)
-	prefix := agent + "-" + hash + "-"
+	prefix := hash + "-" + agent + "-"
 	if strings.HasPrefix(prefixed, prefix) {
 		return strings.TrimPrefix(prefixed, prefix), nil
 	}

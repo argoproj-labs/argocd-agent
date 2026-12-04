@@ -1711,7 +1711,7 @@ func Test_AppProjectPrefixedName(t *testing.T) {
 		hash := HashAgentName(agent)
 
 		prefixedName, err := PrefixedName(agent, project)
-		assert.Equal(t, agent+"-"+hash+"-"+project, prefixedName, "format should be in the form of agentName-hash-projectName")
+		assert.Equal(t, hash+"-"+agent+"-"+project, prefixedName, "format should be in the form of agentName-hash-projectName")
 		assert.NoError(t, err)
 	})
 
@@ -1746,7 +1746,7 @@ func Test_AppProjectLocalName(t *testing.T) {
 		agent := "agent"
 		project := "project"
 		hash := HashAgentName(agent)
-		prefixedName := agent + "-" + hash + "-" + project
+		prefixedName := hash + "-" + agent + "-" + project
 
 		localProject, err := LocalName(agent, prefixedName)
 		assert.Equal(t, project, localProject)

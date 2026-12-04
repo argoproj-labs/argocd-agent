@@ -50,7 +50,7 @@ When this AppProject is created on an autonomous agent named `agent-production`,
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
-  name: agent-production-abcd1234-my-project  # Prefixed with agent name and a hash of its name
+  name: abcd1234-agent-production-my-project  # Prefixed with agent name and a hash of its name
   namespace: argocd                           # Placed in Argo CD namespace on principal
 spec:
   destinations:
@@ -67,7 +67,7 @@ spec:
   roles:
   - name: read-only
     policies:
-    - "p, proj:agent-production-abcd1234-my-project:read-only, applications, get, agent-production-abcd1234-my-project/agent-production/*, allow" # Since the project '.name' was prefixed with the agent name above, the agent logic performs the same translation here. We also update the 5th field, including updating the namespace to principal cluster namespace.
+    - "p, proj:abcd1234-agent-production-my-project:read-only, applications, get, abcd1234-agent-production-my-project/agent-production/*, allow" # Since the project '.name' was prefixed with the agent name above, the agent logic performs the same translation here. We also update the 5th field, including updating the namespace to principal cluster namespace.
   # (...)
 ```
 
@@ -84,7 +84,7 @@ When an AppProject is received from an autonomous agent, the principal applies t
 1. **Name Prefixing**: The project name is prefixed with the agent name and a hash of its name to avoid conflicts:
 ```
    Original: my-project
-   On Principal: agent-production-abcd1234-my-project
+   On Principal: abcd1234-agent-production-my-project
 ```
 
 2. **Source Namespaces**: Transformed to allow Applications from the agent's namespace on the principal:
@@ -111,7 +111,7 @@ When an AppProject is received from an autonomous agent, the principal applies t
    # Original (on agent):
    p, proj:my-project:read-only, applications, get, my-project/*, allow
    # Transformed (on principal):
-   p, proj:agent-production-abcd1234-my-project:read-only, applications, get, agent-production-abcd1234-my-project/agent-production/*, allow
+   p, proj:abcd1234-agent-production-my-project:read-only, applications, get, abcd1234-agent-production-my-project/agent-production/*, allow
 ```
 
 ### Lifecycle Management
@@ -125,9 +125,9 @@ follow the same naming pattern from colliding
 
 ## Best Practices
 
-1. **Use Meaningful Names**: Choose AppProject names that make sense when prefixed with the agent name and its hash
+1. **Use Meaningful Names**: Choose AppProject names that make sense when prefixed with the agent name
 
-2. **Plan for Conflicts**: Remember that the principal will see `{agent-name}-{agent-name-hash}-{project-name}`, so plan accordingly
+2. **Plan for Conflicts**: Remember that the principal will see `{agent-name-hash}-{agent-name}-{project-name}`, so plan accordingly
 
 3. **Local Management**: Only create AppProjects that are specific to the autonomous agent's workload
 
@@ -137,7 +137,7 @@ follow the same naming pattern from colliding
 
 1. **Check Agent Mode**: Ensure the agent is in autonomous mode
 2. **Verify Creation**: Confirm the AppProject was created on the agent cluster
-3. **Check Naming**: Look for the prefixed name on the principal (`{agent-name}-{agent-name-hash}-{project-name}`)
+3. **Check Naming**: Look for the prefixed name on the principal (`{agent-name-hash}-{agent-name}-{project-name}`)
 4. **Review Connectivity**: Ensure the agent can communicate with the principal
 
 ### Pattern Matching Issues

@@ -1155,9 +1155,10 @@ func Test_processAppProjectEvent(t *testing.T) {
 	})
 
 	t.Run("Update appProject in autonomous mode", func(t *testing.T) {
+		projName, _ := appproject.PrefixedName("foo", "test")
 		project := &v1alpha1.AppProject{
 			ObjectMeta: v1.ObjectMeta{
-				Name:      "foo-test",
+				Name:      projName,
 				Namespace: "argocd",
 			},
 			Spec: v1alpha1.AppProjectSpec{
@@ -1195,7 +1196,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		_, err = s.processRecvQueue(context.Background(), "foo", wq)
 		assert.NoError(t, err)
 
-		projName, err := appproject.PrefixedName("foo", updatedProject.Name)
+		projName, err = appproject.PrefixedName("foo", updatedProject.Name)
 		assert.Nil(t, err)
 
 		// Check that the AppProject was updated with the correct changes
@@ -1289,9 +1290,10 @@ func Test_processAppProjectEvent(t *testing.T) {
 		agentName := "test-agent"
 
 		// Create existing project first
+		projName, _ := appproject.PrefixedName("test-agent", "test-project")
 		existingProject := &v1alpha1.AppProject{
 			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-agent-test-project",
+				Name:      projName,
 				Namespace: principalNamespace,
 			},
 			Spec: v1alpha1.AppProjectSpec{
@@ -1353,9 +1355,10 @@ func Test_processAppProjectEvent(t *testing.T) {
 		agentName := "test-agent"
 
 		// Create existing project first
+		projName, _ := appproject.PrefixedName("test-agent", "test-project")
 		existingProject := &v1alpha1.AppProject{
 			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-agent-test-project",
+				Name:      projName,
 				Namespace: principalNamespace,
 			},
 			Spec: v1alpha1.AppProjectSpec{

@@ -336,7 +336,7 @@ func (suite *BaseSuite) SetupTest() {
 	suite.Require().Eventually(func() bool {
 		project := &argoapp.AppProject{}
 		hash := appproject.HashAgentName("agent-autonomous")
-		key := types.NamespacedName{Name: "agent-autonomous-"+hash+"-default", Namespace: PrincipalNamespace}
+		key := types.NamespacedName{Name: hash+"-agent-autonomous-default", Namespace: PrincipalNamespace}
 		err := suite.PrincipalClient.Get(suite.Ctx, key, project, metav1.GetOptions{})
 		return err == nil && len(project.Annotations) > 0 && project.Annotations["created"] == now
 	}, 30*time.Second, 1*time.Second)

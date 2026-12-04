@@ -3433,7 +3433,7 @@ func TestServer_syncRepositoryUpdatesToAgents_ForwardsToHA(t *testing.T) {
 // deletion as expected.
 func TestAppProjectDeleteRace_RevertExcludesMarkExpected(t *testing.T) {
 	hash := appproject.HashAgentName("agent-autonomous")
-	projectName := "agent-autonomous-"+ hash + "-sample"
+	projectName := hash + "-agent-autonomous" + "-sample"
 
 	const (
 		agentName   = "agent-autonomous"
