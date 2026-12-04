@@ -344,7 +344,7 @@
         "listen": {
           "additionalProperties": false,
           "properties": {
-            "host": { "default": "127.0.0.1", "title": "host", "type": "string" },
+            "host": { "default": "", "title": "host", "type": "string" },
             "port": { "default": 8443, "title": "port", "type": "integer" }
           },
           "required": ["host", "port"],
