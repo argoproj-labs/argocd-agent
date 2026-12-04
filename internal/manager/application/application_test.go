@@ -804,6 +804,29 @@ func Test_ManagerUpdateOperation(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, updated)
 	})
+
+	t.Run("Refresh reaches an application without annotations", func(t *testing.T) {
+		existing := &v1alpha1.Application{
+			ObjectMeta: v1.ObjectMeta{
+				Name:      "foobar",
+				Namespace: "argocd",
+				Labels:    map[string]string{"foo": "bar"},
+			},
+		}
+		incoming := existing.DeepCopy()
+		incoming.Annotations = map[string]string{
+			"argocd.argoproj.io/source-uid": "1234",
+			"argocd.argoproj.io/refresh":    "normal",
+		}
+
+		_, mgr := fakeAppManager(t, existing)
+		mgr.mode = manager.ManagerModeAutonomous
+		mgr.role = manager.ManagerRoleAgent
+		updated, err := mgr.UpdateOperation(context.TODO(), incoming)
+		require.NoError(t, err)
+		require.NotNil(t, updated)
+		assert.Equal(t, map[string]string{"argocd.argoproj.io/refresh": "normal"}, updated.Annotations)
+	})
 }
 
 func Test_TerminateOperation(t *testing.T) {
