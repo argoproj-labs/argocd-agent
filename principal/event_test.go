@@ -17,7 +17,6 @@ package principal
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +25,7 @@ import (
 
 	realkube "github.com/argoproj-labs/argocd-agent/internal/kube"
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/internal/resources"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/argoproj-labs/argocd-agent/principal/resourceproxy"
@@ -290,7 +290,7 @@ func Test_CreateEvents(t *testing.T) {
 		assert.Equal(t, "", napp.Spec.Destination.Server)
 		assert.Nil(t, napp.Operation)
 		assert.Equal(t, v1alpha1.SyncStatusCodeSynced, napp.Status.Sync.Status)
-		prefixedName, err := agentPrefixedProjectName(app.Spec.Project, "foo")
+		prefixedName, err := appproject.PrefixedName("foo", app.Spec.Project)
 		assert.Nil(t, err)
 		assert.Equal(t, prefixedName, napp.Spec.Project)
 		ns, err := fac.Clientset.CoreV1().Namespaces().Get(context.TODO(), "foo", v1.GetOptions{})
@@ -821,7 +821,8 @@ func Test_UpdateEvents(t *testing.T) {
 		assert.Equal(t, "", napp.Spec.Destination.Server)
 		assert.NotNil(t, napp.Operation)
 		assert.Equal(t, upApp.Operation, napp.Operation)
-		assert.Equal(t, "foo-default", napp.Spec.Project)
+		prefixedName, _ := appproject.PrefixedName("foo", "default")
+		assert.Equal(t, prefixedName, napp.Spec.Project)
 		assert.Equal(t, v1alpha1.SyncStatusCodeSynced, napp.Status.Sync.Status)
 	})
 
@@ -1155,7 +1156,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		_, err = s.processRecvQueue(context.Background(), "foo", wq)
 		assert.NoError(t, err)
 
-		projName, err := agentPrefixedProjectName(project.Name, "foo")
+		projName, err := appproject.PrefixedName("foo", project.Name)
 		assert.Nil(t, err)
 
 		// Check that the AppProject was created with the prefixed name
@@ -1177,9 +1178,10 @@ func Test_processAppProjectEvent(t *testing.T) {
 	})
 
 	t.Run("Update appProject in autonomous mode", func(t *testing.T) {
+		projName, _ := appproject.PrefixedName("foo", "test")
 		project := &v1alpha1.AppProject{
 			ObjectMeta: v1.ObjectMeta{
-				Name:      "foo-test",
+				Name:      projName,
 				Namespace: "argocd",
 			},
 			Spec: v1alpha1.AppProjectSpec{
@@ -1217,7 +1219,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		_, err = s.processRecvQueue(context.Background(), "foo", wq)
 		assert.NoError(t, err)
 
-		projName, err := agentPrefixedProjectName(updatedProject.Name, "foo")
+		projName, err = appproject.PrefixedName("foo", updatedProject.Name)
 		assert.Nil(t, err)
 
 		// Check that the AppProject was updated with the correct changes
@@ -1298,7 +1300,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Verify the project was created with the correct namespace
-		prefixedName, err := agentPrefixedProjectName(project.Name, agentName)
+		prefixedName, err := appproject.PrefixedName(agentName, project.Name)
 		require.NoError(t, err)
 
 		createdProject, err := fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects(principalNamespace).Get(context.Background(), prefixedName, v1.GetOptions{})
@@ -1311,9 +1313,10 @@ func Test_processAppProjectEvent(t *testing.T) {
 		agentName := "test-agent"
 
 		// Create existing project first
+		projName, _ := appproject.PrefixedName("test-agent", "test-project")
 		existingProject := &v1alpha1.AppProject{
 			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-agent-test-project",
+				Name:      projName,
 				Namespace: principalNamespace,
 			},
 			Spec: v1alpha1.AppProjectSpec{
@@ -1361,7 +1364,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Verify the project was updated with the correct namespace
-		prefixedName, err := agentPrefixedProjectName(updatedProject.Name, agentName)
+		prefixedName, err := appproject.PrefixedName(agentName, updatedProject.Name)
 		require.NoError(t, err)
 
 		updatedProjectResult, err := fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects(principalNamespace).Get(context.Background(), prefixedName, v1.GetOptions{})
@@ -1375,9 +1378,10 @@ func Test_processAppProjectEvent(t *testing.T) {
 		agentName := "test-agent"
 
 		// Create existing project first
+		projName, _ := appproject.PrefixedName("test-agent", "test-project")
 		existingProject := &v1alpha1.AppProject{
 			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-agent-test-project",
+				Name:      projName,
 				Namespace: principalNamespace,
 			},
 			Spec: v1alpha1.AppProjectSpec{
@@ -1415,7 +1419,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Verify the project was deleted from the correct namespace
-		prefixedName, err := agentPrefixedProjectName(projectToDelete.Name, agentName)
+		prefixedName, err := appproject.PrefixedName(agentName, projectToDelete.Name)
 		require.NoError(t, err)
 
 		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects(principalNamespace).Get(context.Background(), prefixedName, v1.GetOptions{})
@@ -1457,7 +1461,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Verify the project was created with the principal's namespace, not the agent's
-		prefixedName, err := agentPrefixedProjectName(project.Name, agentName)
+		prefixedName, err := appproject.PrefixedName(agentName, project.Name)
 		require.NoError(t, err)
 
 		createdProject, err := fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects(principalNamespace).Get(context.Background(), prefixedName, v1.GetOptions{})
@@ -1510,7 +1514,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		err = s.processAppProjectEvent(context.Background(), agentName, &ev)
 		assert.NoError(t, err)
 
-		prefixedName, err := agentPrefixedProjectName("my-project", agentName)
+		prefixedName, err := appproject.PrefixedName(agentName, "my-project")
 		require.NoError(t, err)
 
 		created, err := fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), prefixedName, v1.GetOptions{})
@@ -1521,18 +1525,18 @@ func Test_processAppProjectEvent(t *testing.T) {
 		readOnly := created.Spec.Roles[0]
 		assert.Equal(t, "read-only", readOnly.Name)
 		require.Len(t, readOnly.Policies, 2)
-		assert.Equal(t, "p, proj:"+prefixedName+":read-only, applications, get, agent-auto-my-project/"+agentName+"/*, allow", readOnly.Policies[0])
-		assert.Equal(t, "p, proj:"+prefixedName+":read-only, logs, get, agent-auto-my-project/"+agentName+"/*, allow", readOnly.Policies[1])
+		assert.Equal(t, "p, proj:"+prefixedName+":read-only, applications, get, "+prefixedName+"/"+agentName+"/*, allow", readOnly.Policies[0])
+		assert.Equal(t, "p, proj:"+prefixedName+":read-only, logs, get, "+prefixedName+"/"+agentName+"/*, allow", readOnly.Policies[1])
 
 		deployer := created.Spec.Roles[1]
 		assert.Equal(t, "deployer", deployer.Name)
 		require.Len(t, deployer.Policies, 1)
-		assert.Equal(t, "p, proj:"+prefixedName+":deployer, applications, sync, agent-auto-my-project/"+agentName+"/my-app, allow", deployer.Policies[0])
+		assert.Equal(t, "p, proj:"+prefixedName+":deployer, applications, sync, "+prefixedName+"/"+agentName+"/my-app, allow", deployer.Policies[0])
 	})
 
 	t.Run("Update AppProject in autonomous mode translates role policies", func(t *testing.T) {
 		agentName := "agent-auto"
-		prefixedName, err := agentPrefixedProjectName("my-project", agentName)
+		prefixedName, err := appproject.PrefixedName(agentName, "my-project")
 		require.NoError(t, err)
 
 		existingProject := &v1alpha1.AppProject{
@@ -1590,7 +1594,7 @@ func Test_processAppProjectEvent(t *testing.T) {
 		require.Len(t, got.Spec.Roles, 1)
 		assert.Equal(t, "admin", got.Spec.Roles[0].Name)
 		require.Len(t, got.Spec.Roles[0].Policies, 1)
-		assert.Equal(t, "p, proj:"+prefixedName+":admin, applications, *, agent-auto-my-project/"+agentName+"/*, allow", got.Spec.Roles[0].Policies[0])
+		assert.Equal(t, "p, proj:"+prefixedName+":admin, applications, *, "+prefixedName+"/"+agentName+"/*, allow", got.Spec.Roles[0].Policies[0])
 	})
 }
 
@@ -1832,24 +1836,6 @@ func Test_processAppProjectEventRoleLine(t *testing.T) {
 		assert.Equal(t, "p, proj:agent-my-project:deployer, applications, sync, agent-my-project/agent-ns/my-app, allow", result)
 	})
 
-}
-
-func Test_agentPrefixedProjectName(t *testing.T) {
-	t.Run("Normal project name", func(t *testing.T) {
-		result, err := agentPrefixedProjectName("myproject", "myagent")
-		assert.Nil(t, err)
-		assert.Equal(t, "myagent-myproject", result)
-	})
-
-	t.Run("Return an error if the name exceeds DNS1123 limit", func(t *testing.T) {
-		// Create a project name that when combined with agent name exceeds 253 characters
-		longProjectName := strings.Repeat("test", 245)
-		agentName := "my-agent"
-
-		result, err := agentPrefixedProjectName(longProjectName, agentName)
-		assert.ErrorContains(t, err, "agent prefixed project name cannot be longer than 253 characters")
-		assert.Empty(t, result)
-	})
 }
 
 func Test_processClusterCacheInfoUpdateEvent(t *testing.T) {

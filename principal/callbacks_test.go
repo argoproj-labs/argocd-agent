@@ -3432,11 +3432,13 @@ func TestServer_syncRepositoryUpdatesToAgents_ForwardsToHA(t *testing.T) {
 // check-and-recreate section, the real queue-processor path cannot mark the
 // deletion as expected.
 func TestAppProjectDeleteRace_RevertExcludesMarkExpected(t *testing.T) {
+	hash := appproject.HashAgentName("agent-autonomous")
+	projectName := hash + "-agent-autonomous" + "-sample"
+
 	const (
 		agentName   = "agent-autonomous"
 		ns          = "argocd"
 		rawName     = "sample"
-		projectName = "agent-autonomous-sample"
 		sourceUID   = "source-uid-1112"
 	)
 
