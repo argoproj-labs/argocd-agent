@@ -173,7 +173,7 @@ sequenceDiagram
 
 ```yaml
 # ConfigMap (argocd-agent-params)
-principal.listen.host: "127.0.0.1"
+principal.listen.host: "0.0.0.0"
 principal.tls.insecure-plaintext: "true"
 principal.auth: "header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)"
 ```
@@ -182,14 +182,14 @@ Or via command line:
 
 ```bash
 argocd-agent principal \
-  --listen-host=127.0.0.1 \
+  --listen-host=0.0.0.0 \
   --insecure-plaintext=true \
   --auth="header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)"
 ```
 
 **Parameter Explanation:**
 
-- `principal.listen.host: "127.0.0.1"` - Only accept connections from localhost (the sidecar)
+- `principal.listen.host: "0.0.0.0"` - Listen on all interfaces, since the Istio sidecar forwards traffic to the pod IP. With header-based authentication the principal refuses to start without an explicit listen host
 - `principal.tls.insecure-plaintext: "true"` - Disable TLS on the principal (the sidecar handles it)
 - `principal.auth: "header:..."` - Extract agent ID from the specified header using the regex
 
@@ -222,7 +222,7 @@ argocd-agent agent --creds="header:"
     When using header-based authentication with `--insecure-plaintext`:
      
     1. **Never expose the principal's plaintext port outside the service mesh**
-    2. **Always bind to localhost** (`--listen-host=127.0.0.1`)
+    2. **Set the listen host explicitly** (`--listen-host`). Use `127.0.0.1` only when the proxy that sets the header connects over localhost; Istio and Linkerd sidecars forward traffic to the pod IP
     3. **Use network policies** to restrict access to the principal pod
     4. **Verify mesh configuration** - ensure the mesh properly injects identity headers
 

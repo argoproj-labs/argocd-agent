@@ -23,7 +23,7 @@ When running behind Istio, configure the principal to:
 
 1. Disable TLS (Istio sidecar handles it)
 2. Use header-based authentication
-3. Only accept local connections (from the sidecar)
+3. Listen on all interfaces, since the sidecar forwards traffic to the pod IP
 
 ```yaml
 apiVersion: v1
@@ -32,8 +32,8 @@ metadata:
   name: argocd-agent-params
   namespace: argocd
 data:
-  # Only accept connections from localhost (the Istio sidecar)
-  principal.listen.host: "127.0.0.1"
+  # The Istio sidecar forwards traffic to the pod IP, not to localhost
+  principal.listen.host: "0.0.0.0"
   principal.listen.port: "8443"
   
   # Disable TLS - Istio sidecar handles mTLS
@@ -52,7 +52,7 @@ Or via command line:
 
 ```bash
 argocd-agent principal \
-  --listen-host=127.0.0.1 \
+  --listen-host=0.0.0.0 \
   --insecure-plaintext=true \
   --auth="header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)"
 ```
@@ -124,7 +124,7 @@ metadata:
   name: argocd-agent-params
   namespace: argocd
 data:
-  principal.listen.host: "127.0.0.1"
+  principal.listen.host: "0.0.0.0"
   principal.tls.insecure-plaintext: "true"
   # Linkerd uses l5d-client-id header with format: 
   # <service-account>.<namespace>.serviceaccount.identity.linkerd.cluster.local
@@ -166,7 +166,7 @@ spec:
         image: ghcr.io/argoproj-labs/argocd-agent:latest
         args:
         - principal
-        - --listen-host=127.0.0.1
+        - --listen-host=0.0.0.0
         - --insecure-plaintext=true
         - --auth=header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)
         ports:
@@ -239,7 +239,7 @@ spec:
 
     1. **Never expose plaintext port externally**: The principal's `--insecure-plaintext` mode must only be accessible via the mesh sidecar
 
-    2. **Bind to localhost**: Always use `--listen-host=127.0.0.1` to ensure only the local sidecar can connect
+    2. **Set the listen host explicitly**: The principal refuses to start with header-based authentication and no `--listen-host`. Istio and Linkerd sidecars forward traffic to the pod IP, so `127.0.0.1` makes the principal unreachable there; use it only when the proxy that sets the header connects over localhost
 
     3. **Enforce mesh mTLS**: Use PeerAuthentication (Istio) or similar to require mTLS
 
