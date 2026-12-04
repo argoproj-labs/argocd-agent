@@ -5,8 +5,8 @@ metadata:
 data:
   # principal.listen.host: The interface address to listen on. Leave empty for
   # all interfaces.
-  # SECURITY WARNING: For header-based authentication, this MUST be "127.0.0.1"
-  # to prevent authentication bypass.
+  # SECURITY WARNING: Header-based authentication requires an explicit value,
+  # and the service mesh must be the only thing able to reach the principal.
   # Default: ""
   principal.listen.host: ""
   # principal.listen.port: The port the gRPC server should listen on.

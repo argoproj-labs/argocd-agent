@@ -84,3 +84,54 @@ func TestValidateAuthTLSPairing(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateHeaderAuthListenHost(t *testing.T) {
+	tests := []struct {
+		name        string
+		authMethod  string
+		listenHost  string
+		expectError bool
+	}{
+		{name: "header auth on all interfaces by default", authMethod: auth.MethodHeader, listenHost: "", expectError: true},
+		{name: "header auth on explicit loopback", authMethod: auth.MethodHeader, listenHost: "127.0.0.1"},
+		{name: "header auth on explicit all interfaces", authMethod: auth.MethodHeader, listenHost: "0.0.0.0"},
+		{name: "mtls auth on all interfaces by default", authMethod: auth.MethodMTLS, listenHost: ""},
+		{name: "userpass auth on all interfaces by default", authMethod: auth.MethodUserPass, listenHost: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateHeaderAuthListenHost(tt.authMethod, tt.listenHost)
+
+			if tt.expectError {
+				require.ErrorContains(t, err, "header-based authentication requires an explicit --listen-host")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestIsLoopbackHost(t *testing.T) {
+	tests := []struct {
+		host     string
+		loopback bool
+	}{
+		{host: "127.0.0.1", loopback: true},
+		{host: "127.0.0.2", loopback: true},
+		{host: "[::1]", loopback: true},
+		{host: "[::]", loopback: false},
+		{host: "localhost", loopback: true},
+		{host: "", loopback: false},
+		{host: "0.0.0.0", loopback: false},
+		{host: "::", loopback: false},
+		{host: "10.0.0.5", loopback: false},
+		{host: "principal.example.com", loopback: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			require.Equal(t, tt.loopback, isLoopbackHost(tt.host))
+		})
+	}
+}
