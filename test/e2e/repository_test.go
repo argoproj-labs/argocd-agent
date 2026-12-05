@@ -143,6 +143,103 @@ func (suite *RepositoryTestSuite) Test_Repository_Managed() {
 	}, 30*time.Second, 1*time.Second, "GET repository from managed-agent")
 }
 
+// This test verifies that the write credentials used by Argo CD's Source
+// Hydrator (repository-write and repo-write-creds secrets) are created,
+// updated and deleted on the managed-agent like repository secrets, and are
+// not pushed to the autonomous agent.
+func (suite *RepositoryTestSuite) Test_RepositoryWriteSecrets_Managed() {
+	requires := suite.Require()
+
+	// Create an appProject on the principal's cluster
+	appProject := argoapp.AppProject{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "sample",
+			Namespace: fixture.PrincipalNamespace,
+		},
+		Spec: argoapp.AppProjectSpec{
+			Destinations: []argoapp.ApplicationDestination{
+				{
+					Namespace: "*",
+					Name:      "agent-*",
+				},
+			},
+			SourceNamespaces: []string{"agent-*"},
+		},
+	}
+	requires.NoError(suite.PrincipalClient.Create(suite.Ctx, &appProject, metav1.CreateOptions{}))
+
+	projKeyAgent := types.NamespacedName{Name: appProject.Name, Namespace: fixture.ManagedAgentNamespace}
+	requires.Eventually(func() bool {
+		appProject := argoapp.AppProject{}
+		err := suite.ManagedAgentClient.Get(suite.Ctx, projKeyAgent, &appProject, metav1.GetOptions{})
+		return err == nil
+	}, 30*time.Second, 1*time.Second, "GET appProject from managed-agent")
+
+	for _, secretType := range []string{common.LabelValueSecretTypeRepositoryWrite, common.LabelValueSecretTypeRepoCredsWrite} {
+		sourceSecret := corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "sample-" + secretType,
+				Namespace: fixture.PrincipalNamespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: secretType,
+				},
+			},
+			Data: map[string][]byte{
+				"project": []byte("sample"),
+				"url":     []byte("https://github.com/example/repo.git"),
+			},
+		}
+		requires.NoError(suite.PrincipalClient.Create(suite.Ctx, &sourceSecret, metav1.CreateOptions{}))
+
+		keyPrincipal := fixture.ToNamespacedName(&sourceSecret)
+		keyAgent := types.NamespacedName{Name: sourceSecret.Name, Namespace: fixture.ManagedAgentNamespace}
+		keyAutonomous := types.NamespacedName{Name: sourceSecret.Name, Namespace: fixture.AutonomousAgentNamespace}
+
+		// Ensure the secret has been pushed to the managed-agent
+		requires.Eventually(func() bool {
+			secret := corev1.Secret{}
+			err := suite.ManagedAgentClient.Get(suite.Ctx, keyAgent, &secret, metav1.GetOptions{})
+			return err == nil
+		}, 30*time.Second, 1*time.Second, "GET %s secret from managed-agent", secretType)
+
+		// Ensure the secret on the managed agent has the source UID annotation and type label
+		secret := corev1.Secret{}
+		requires.NoError(suite.ManagedAgentClient.Get(suite.Ctx, keyAgent, &secret, metav1.GetOptions{}))
+		requires.Equal(string(sourceSecret.UID), secret.Annotations[manager.SourceUIDAnnotation])
+		requires.Equal(secretType, secret.Labels[common.LabelKeySecretType])
+		requires.Equal(sourceSecret.Data, secret.Data)
+
+		// Ensure the secret is not pushed to the autonomous agent
+		requires.Never(func() bool {
+			secret := corev1.Secret{}
+			err := suite.AutonomousAgentClient.Get(suite.Ctx, keyAutonomous, &secret, metav1.GetOptions{})
+			return err == nil
+		}, 10*time.Second, 1*time.Second)
+
+		// Update the secret and verify the change is propagated to the managed-agent
+		updatedURL := "https://github.com/example/repo-updated.git"
+		err := suite.PrincipalClient.EnsureRepositoryUpdate(suite.Ctx, keyPrincipal, func(repo *corev1.Secret) error {
+			repo.Data["url"] = []byte(updatedURL)
+			return nil
+		}, metav1.UpdateOptions{})
+		requires.NoError(err)
+
+		requires.Eventually(func() bool {
+			secret := corev1.Secret{}
+			err := suite.ManagedAgentClient.Get(suite.Ctx, keyAgent, &secret, metav1.GetOptions{})
+			return err == nil && string(secret.Data["url"]) == updatedURL
+		}, 30*time.Second, 1*time.Second, "%s secret should be updated on the managed-agent", secretType)
+
+		// Delete the secret on the principal and ensure it is deleted from the managed-agent
+		requires.NoError(suite.PrincipalClient.Delete(suite.Ctx, &sourceSecret, metav1.DeleteOptions{}))
+		requires.Eventually(func() bool {
+			secret := corev1.Secret{}
+			err := suite.ManagedAgentClient.Get(suite.Ctx, keyAgent, &secret, metav1.GetOptions{})
+			return err != nil && errors.IsNotFound(err)
+		}, 30*time.Second, 1*time.Second, "%s secret should be deleted from the managed-agent", secretType)
+	}
+}
+
 func (suite *RepositoryTestSuite) Test_Repository_Late_AppProjectCreation() {
 	requires := suite.Require()
 

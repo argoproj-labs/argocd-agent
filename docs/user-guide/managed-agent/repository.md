@@ -9,6 +9,8 @@ In Argo CD Agent, two types of secrets govern Git repository access:
 - **Repository secrets** (`argocd.argoproj.io/secret-type: repository`): credentials scoped to a single repository URL.
 - **Repository credential templates** (`argocd.argoproj.io/secret-type: repo-creds`): credentials applied automatically to any repository whose URL matches a given prefix, useful for granting access to all repositories under an organisation or host in a single secret.
 
+Each type also has a write variant, used by Argo CD's Source Hydrator to push hydrated manifests: `repository-write` and `repo-write-creds`. See [Write Credentials](#write-credentials-source-hydrator).
+
 With **managed agents**, Secrets are created on the control plane and distributed to agents based on AppProject configuration and agent matching patterns.
 
 | Aspect | Repository Secret | Repo-Creds |
@@ -182,6 +184,36 @@ The distribution logic (AppProject matching, agent pattern matching) is identica
 - **Project Update**: Agents that no longer match updated AppProject patterns have repo-creds removed
 - **Project Deletion**: Deleting an AppProject removes all associated repo-creds from agents
 
+## Write Credentials (Source Hydrator)
+
+Argo CD's [Source Hydrator](https://argo-cd.readthedocs.io/en/stable/user-guide/source-hydrator/) pushes hydrated manifests to Git, and it reads the credentials for that from separate secrets:
+
+| Secret type label | Read counterpart |
+|-------------------|------------------|
+| `argocd.argoproj.io/secret-type: repository-write` | `repository` |
+| `argocd.argoproj.io/secret-type: repo-write-creds` | `repo-creds` |
+
+In managed mode, the principal synchronizes these secrets to agents the same way as repository secrets and repo-creds. They have the same requirements (a non-empty `project` field, the Argo CD namespace on the principal) and follow the same distribution logic and lifecycle. In managed mode, hydration runs on the workload cluster, so this gives the Source Hydrator there the write credentials it needs without managing them on each workload cluster separately.
+
+### Example
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backend-repo-write
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository-write
+type: Opaque
+stringData:
+  type: git
+  url: https://github.com/myorg/backend-services.git
+  username: hydrator-bot
+  password: ghp_xyz789token
+  project: backend-services  # Must reference an existing AppProject
+```
+
 ## Troubleshooting
 
 ### Repository or Repo-Creds Not Distributed to Agents (Managed Mode)
@@ -192,7 +224,7 @@ If a repository or repo-creds secret created on the principal doesn't appear on 
 
 Ensure the secret:
 
-- Has the correct label (`argocd.argoproj.io/secret-type=repository` or `argocd.argoproj.io/secret-type=repo-creds`)
+- Has the correct label: `argocd.argoproj.io/secret-type` set to `repository`, `repo-creds`, `repository-write` or `repo-write-creds`
 - Lives in the Argo CD namespace on the principal (e.g., `argocd`)
 - Has a valid, non-empty `project` field:
 
