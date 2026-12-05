@@ -231,10 +231,15 @@ Path to file containing root CA certificate for verifying client certs.
 | **CLI Flag** | `--require-client-certs` |
 | **Environment Variable** | `ARGOCD_PRINCIPAL_TLS_CLIENT_CERT_REQUIRE` |
 | **ConfigMap Entry** | `principal.tls.client-cert.require` |
+| **Helm Value** | `principal.tls.clientCert.require` |
 | **Type** | Boolean |
 | **Default** | `false` |
 
-Whether to require agents to present a client certificate.
+**Deprecated.** Setting this to `true` still requires a verified client certificate on TLS connections and logs a startup warning.
+
+- **mTLS**, including SPIRE mTLS. Remove this setting. Choosing `mtls:` always requires a verified client certificate.
+- **Standard SPIRE JWT mode.** Leave this setting unset or `false`. The agent authenticates with a JWT-SVID and presents no client certificate.
+- **Legacy userpass deployments that also require a client certificate.** Keep this setting while you migrate. Follow the [migration to mTLS](../authentication.md#migration-from-userpass-to-mtls).
 
 ### Client Certificate Subject Match
 
