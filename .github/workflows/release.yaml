@@ -100,7 +100,7 @@ jobs:
 
       - name: Push image to registry
         id: push
-        uses: redhat-actions/push-to-registry@5ed88d269cf581ea9ef6dd6806d01562096bee9c # v2.8.0
+        uses: redhat-actions/push-to-registry@94ade333c38ecc0e60e94785125d9a52ca423b37 # v2.8.0
         with:
           registry: ${{ needs.setup-variables.outputs.image_repository }}
           image: ${{ needs.setup-variables.outputs.image_namespace }}/${{ needs.setup-variables.outputs.image_name }}
@@ -163,9 +163,14 @@ jobs:
         run: git fetch --force --tags
 
       - name: Install git-cliff
-        uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182 # v2.69.10
-        with:
-          tool: git-cliff@2.12.0
+        env:
+          GIT_CLIFF_VERSION: "2.12.0"
+          # SHA-256 of the Linux x86_64 musl archive.
+          GIT_CLIFF_SHA256: c89a7bc55f3c51f391938aa3fa560125109695c1930d927879daea68dd786420
+        run: |
+          bin_dir="$RUNNER_TEMP/git-cliff-bin"
+          ./hack/install/install-git-cliff.sh "$GIT_CLIFF_VERSION" "$GIT_CLIFF_SHA256" "$bin_dir"
+          printf '%s\n' "$bin_dir" >> "$GITHUB_PATH"
 
       - name: Generate release notes
         run: |

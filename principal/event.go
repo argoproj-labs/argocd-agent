@@ -64,7 +64,16 @@ func skipReplication(target targets.EventTarget) bool {
 // server's backend.
 func (s *Server) processRecvQueue(ctx context.Context, agentName string, q workqueue.TypedRateLimitingInterface[*cloudevents.Event]) (*cloudevents.Event, error) {
 	status := metrics.EventProcessingSuccess
-	ev, _ := q.Get()
+	ev, shutdown := q.Get()
+
+	if shutdown {
+		s.logGrpcEvent().Tracef("Queue shutdown in progress")
+		return nil, nil
+	}
+
+	if ev == nil {
+		return nil, fmt.Errorf("nil item in receive queue")
+	}
 
 	logCtx := s.logGrpcEvent().WithFields(logrus.Fields{
 		"module":       "QueueProcessor",
@@ -1005,6 +1014,13 @@ func (s *Server) eventProcessor(ctx context.Context) error {
 							logCtx.Trace("Skipping ACK for retryable errors")
 							return
 						}
+					}
+
+					// processRecvQueue returns a nil event when the queue was
+					// shut down or yielded no item. There is nothing to ACK in
+					// that case, and dereferencing ev below would panic.
+					if ev == nil {
+						return
 					}
 
 					// Send an ACK if the event is processed successfully.
