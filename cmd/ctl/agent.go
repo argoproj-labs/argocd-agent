@@ -29,8 +29,9 @@ import (
 	"time"
 
 	"github.com/argoproj-labs/argocd-agent/cmd/cmdutil"
-	"github.com/argoproj-labs/argocd-agent/internal/argocd/cluster"
+	agentcluster "github.com/argoproj-labs/argocd-agent/internal/argocd/cluster"
 	"github.com/argoproj-labs/argocd-agent/internal/config"
+	"github.com/argoproj-labs/argocd-agent/internal/issuer"
 	"github.com/argoproj-labs/argocd-agent/internal/kube"
 	"github.com/argoproj-labs/argocd-agent/internal/session"
 	"github.com/argoproj-labs/argocd-agent/internal/tlsutil"
@@ -105,6 +106,92 @@ func generateAgentClientCert(agentName string, clt *kube.KubernetesClient, valid
 	return
 }
 
+// issueAgentResourceProxyToken reads the principal's JWT signing key and issues a
+// resource proxy bearer token identifying agentName.
+func issueAgentResourceProxyToken(ctx context.Context, clt *kube.KubernetesClient, agentName string) (string, error) {
+	jwtKey, err := tlsutil.JWTSigningKeyFromSecret(ctx, clt.Clientset, principalCfg.Namespace, config.SecretNameJWT)
+	if err != nil {
+		return "", fmt.Errorf("could not read JWT signing key: %w", err)
+	}
+	iss, err := issuer.NewIssuer(issuer.PrincipalIssuerName, issuer.WithRSAPrivateKey(jwtKey))
+	if err != nil {
+		return "", fmt.Errorf("could not create JWT issuer: %w", err)
+	}
+	token, err := iss.IssueResourceProxyToken(agentName)
+	if err != nil {
+		return "", fmt.Errorf("could not issue resource proxy token: %w", err)
+	}
+	return token, nil
+}
+
+type tlsConfigFields map[string]json.RawMessage
+
+func (fields *tlsConfigFields) UnmarshalJSON(data []byte) error {
+	// Match Argo CD's TLS struct, which ignores null and merges subsequent objects.
+	if bytes.Equal(data, []byte("null")) {
+		return nil
+	}
+	return json.Unmarshal(data, (*map[string]json.RawMessage)(fields))
+}
+
+// mergeClusterConfig updates the supplied fields while preserving the rest of the config JSON.
+func mergeClusterConfig(data []byte, updates, tlsUpdates map[string]any) (json.RawMessage, error) {
+	var config map[string]json.RawMessage
+	if len(data) != 0 {
+		if err := json.Unmarshal(data, &config); err != nil {
+			return nil, err
+		}
+	}
+	if config == nil {
+		config = make(map[string]json.RawMessage)
+	}
+	for key, value := range updates {
+		if err := setClusterConfigField(config, key, value); err != nil {
+			return nil, err
+		}
+	}
+	// If there are TLS updates, merge them into the config.
+	if len(tlsUpdates) != 0 {
+		stored := struct {
+			TLS tlsConfigFields `json:"tlsClientConfig"`
+		}{}
+		if len(data) != 0 {
+			if err := json.Unmarshal(data, &stored); err != nil {
+				return nil, err
+			}
+		}
+		if stored.TLS == nil {
+			stored.TLS = make(map[string]json.RawMessage)
+		}
+		for key, value := range tlsUpdates {
+			if err := setClusterConfigField(stored.TLS, key, value); err != nil {
+				return nil, err
+			}
+		}
+		if err := setClusterConfigField(config, "tlsClientConfig", stored.TLS); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(config)
+}
+
+func setClusterConfigField(config map[string]json.RawMessage, key string, value any) error {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+
+	// Remove any existing fields with the same name. This is needed to avoid
+	// overwriting existing fields with the same name when merging the config.
+	for existingKey := range config {
+		if existingKey != key && strings.EqualFold(existingKey, key) {
+			delete(config, existingKey)
+		}
+	}
+	config[key] = encoded
+	return nil
+}
+
 // parseSecretRef parses a secret reference in the format "namespace/name" or "name".
 // If no namespace is specified, the default namespace is used.
 func parseSecretRef(secretRef, defaultNamespace string) (namespace, name string) {
@@ -122,7 +209,19 @@ func parseSecretRef(secretRef, defaultNamespace string) (namespace, name string)
 // The TLS secret should contain keys tls.crt and tls.key.
 // The CA secret should contain the key ca.crt.
 // Secret references can be in the format "namespace/name" or just "name" (uses principal namespace).
+// With no references, it reads the shared client certificate and its CA using the self-registration defaults.
 func readTLSFromExistingSecrets(ctx context.Context, clt *kube.KubernetesClient, tlsSecretRef, caSecretRef string) (clientCert string, clientKey string, caData string, err error) {
+	if tlsSecretRef == "" && caSecretRef == "" {
+		clientCert, clientKey, caData, err = agentcluster.ReadClientCertFromSecret(ctx, clt.Clientset, principalCfg.Namespace, config.SecretNameSharedClientCert)
+		if err != nil {
+			return
+		}
+		if _, err = tls.X509KeyPair([]byte(clientCert), []byte(clientKey)); err != nil {
+			err = fmt.Errorf("invalid TLS certificate/key pair in secret %s/%s: %w", principalCfg.Namespace, config.SecretNameSharedClientCert, err)
+		}
+		return
+	}
+
 	// Parse secret references to extract namespace and name
 	tlsNamespace, tlsSecretName := parseSecretRef(tlsSecretRef, principalCfg.Namespace)
 	caNamespace, caSecretName := parseSecretRef(caSecretRef, principalCfg.Namespace)
@@ -178,9 +277,6 @@ func NewAgentCreateCommand() *cobra.Command {
 		addLabels     []string
 		tlsFromSecret string
 		caFromSecret  string
-		days          int
-		keyAlgorithm  string
-		keySize       int
 	)
 	command := &cobra.Command{
 		Short: "Create a new agent configuration",
@@ -198,9 +294,6 @@ func NewAgentCreateCommand() *cobra.Command {
 				cmdutil.Fatal("Both --tls-from-secret and --ca-from-secret must be provided together")
 			}
 
-			usingExistingTLS := tlsFromSecret != "" && caFromSecret != ""
-			rejectUnusedKeyGenFlags(c, !usingExistingTLS, "are only used when generating certificates from the PKI")
-
 			// A set of labels for the cluster secret
 			labels := make(map[string]string)
 			if len(addLabels) > 0 {
@@ -212,7 +305,7 @@ func NewAgentCreateCommand() *cobra.Command {
 			}
 
 			// The agent's name will be persisted as a label
-			labels[cluster.LabelKeyClusterAgentMapping] = agentName
+			labels[agentcluster.LabelKeyClusterAgentMapping] = agentName
 
 			serverURL, err := serverURL(rpServer, agentName)
 			if err != nil {
@@ -237,21 +330,14 @@ func NewAgentCreateCommand() *cobra.Command {
 				cmdutil.Fatal("%v", err)
 			}
 
-			var clientCert, clientKey, caData string
+			clientCert, clientKey, caData, err := readTLSFromExistingSecrets(ctx, clt, tlsFromSecret, caFromSecret)
+			if err != nil {
+				cmdutil.Fatal("%v", err)
+			}
 
-			if usingExistingTLS {
-				// Read TLS credentials from existing secrets
-				clientCert, clientKey, caData, err = readTLSFromExistingSecrets(ctx, clt, tlsFromSecret, caFromSecret)
-				if err != nil {
-					cmdutil.Fatal("%v", err)
-				}
-			} else {
-				// Generate certificates from the PKI
-				keyOpts := parseKeyGenFlags(keyAlgorithm, keySize)
-				clientCert, clientKey, caData, err = generateAgentClientCert(agentName, clt, days, keyOpts)
-				if err != nil {
-					cmdutil.Fatal("%v", err)
-				}
+			bearerToken, err := issueAgentResourceProxyToken(ctx, clt, agentName)
+			if err != nil {
+				cmdutil.Fatal("%v", err)
 			}
 
 			// Construct Argo CD cluster configuration
@@ -265,6 +351,7 @@ func NewAgentCreateCommand() *cobra.Command {
 					common.AnnotationKeyAppSkipReconcile: "true",
 				},
 				Config: v1alpha1.ClusterConfig{
+					BearerToken: bearerToken,
 					TLSClientConfig: v1alpha1.TLSClientConfig{
 						CertData: []byte(clientCert),
 						KeyData:  []byte(clientKey),
@@ -280,7 +367,7 @@ func NewAgentCreateCommand() *cobra.Command {
 					Namespace: principalCfg.Namespace,
 				},
 			}
-			err = cluster.ClusterToSecret(clus, sec)
+			err = agentcluster.ClusterToSecret(clus, sec)
 			if err != nil {
 				cmdutil.Fatal("Could not convert cluster to secret: %v", err)
 			}
@@ -295,8 +382,6 @@ func NewAgentCreateCommand() *cobra.Command {
 	command.Flags().StringSliceVarP(&addLabels, "label", "l", []string{}, "Additional labels for the agent")
 	command.Flags().StringVar(&tlsFromSecret, "tls-from-secret", "", "Name of an existing secret containing TLS certificate and key (keys: tls.crt, tls.key). Format: [namespace/]name")
 	command.Flags().StringVar(&caFromSecret, "ca-from-secret", "", "Name of an existing secret containing CA certificate (key: ca.crt). Format: [namespace/]name")
-	command.Flags().IntVar(&days, "days", tlsutil.DefaultLeafCertValidityDays, "Number of days the client certificate is valid for (only used when generating from PKI)")
-	addKeyGenFlags(command, &keyAlgorithm, &keySize, "only used when generating from PKI")
 	return command
 }
 
@@ -307,7 +392,7 @@ func NewAgentListCommand() *cobra.Command {
 		Use:   "list",
 		Run: func(cmd *cobra.Command, args []string) {
 			ctx := context.TODO()
-			labelSelector = append(labelSelector, cluster.LabelKeyClusterAgentMapping)
+			labelSelector = append(labelSelector, agentcluster.LabelKeyClusterAgentMapping)
 			clt, err := kube.NewKubernetesClientFromConfig(ctx, principalCfg.Namespace, "", principalCfg.KubeContext)
 			if err != nil {
 				cmdutil.Fatal("Could not create Kubernetes client: %v", err)
@@ -457,6 +542,7 @@ func NewAgentReconfigureCommand() *cobra.Command {
 		rpUsername        string
 		rpPassword        string
 		reissueClientCert bool
+		reissueToken      bool
 		days              int
 		keyAlgorithm      string
 		keySize           int
@@ -465,55 +551,82 @@ func NewAgentReconfigureCommand() *cobra.Command {
 		Short: "Reconfigures an agent's properties",
 		Use:   "reconfigure <agent-name>",
 		Run: func(cmd *cobra.Command, args []string) {
-			changed := false
 			if len(args) != 1 {
 				_ = cmd.Help()
 				cmdutil.Fatal("Not enough arguments given")
 			}
 			agentName := args[0]
-			cluster, err := loadClusterSecret(agentName)
+			ctx := cmd.Context()
+			clt, err := kube.NewKubernetesClientFromConfig(ctx, principalCfg.Namespace, "", principalCfg.KubeContext)
+			if err != nil {
+				cmdutil.Fatal("Could not create Kubernetes client: %v", err)
+			}
+			secret, err := agentcluster.GetClusterSecret(ctx, clt.Clientset, principalCfg.Namespace, agentName)
 			if err != nil {
 				cmdutil.Fatal("Unable to load agent configuration: %v", err)
-			} else if cluster == nil {
+			} else if secret == nil {
 				cmd.PrintErrf("No configuration found for agent %s\n", agentName)
 				os.Exit(1)
+			}
+			cluster, err := db.SecretToCluster(secret)
+			if err != nil {
+				cmdutil.Fatal("Unable to load agent configuration: invalid cluster secret: %v", err)
+			}
+			if reissueToken && cluster.Config.BearerToken == "" {
+				cmdutil.Fatal("Agent %s has no resource proxy bearer token to reissue", agentName)
 			}
 
 			rejectUnusedKeyGenFlags(cmd, reissueClientCert, "are only used with --reissue-client-cert")
 
-			if rpServerAddr != "" && rpServerAddr != cluster.Server {
+			serverChanged := rpServerAddr != "" && rpServerAddr != cluster.Server
+			configUpdates := make(map[string]any)
+			var tlsUpdates map[string]any
+			if serverChanged {
 				cmd.Println("Setting new server address")
-				cluster.Server = rpServerAddr
-				changed = true
 			}
 			if rpUsername != "" && rpUsername != cluster.Config.Username {
 				cmd.Println("Setting new username")
-				cluster.Config.Username = rpUsername
-				changed = true
+				configUpdates["username"] = rpUsername
 			}
 			if rpPassword != "" && rpPassword != cluster.Config.Password {
 				cmd.Println("Setting new password")
-				cluster.Config.Password = rpPassword
-				changed = true
+				configUpdates["password"] = rpPassword
 			}
 			if reissueClientCert {
-				clt, err := kube.NewKubernetesClientFromConfig(context.Background(), principalCfg.Namespace, "", principalCfg.KubeContext)
-				if err != nil {
-					cmdutil.Fatal("Could not create Kubernetes client: %v", err)
-				}
 				keyOpts := parseKeyGenFlags(keyAlgorithm, keySize)
 				clientCert, clientKey, caData, err := generateAgentClientCert(agentName, clt, days, keyOpts)
 				if err != nil {
 					cmdutil.Fatal("%v", err)
 				}
-				cluster.Config.CAData = []byte(caData)
-				cluster.Config.CertData = []byte(clientCert)
-				cluster.Config.KeyData = []byte(clientKey)
-				changed = true
+				tlsUpdates = map[string]any{
+					"caData":   []byte(caData),
+					"certData": []byte(clientCert),
+					"keyData":  []byte(clientKey),
+				}
 			}
-
-			if changed {
-				err = saveClusterSecret(agentName, cluster)
+			if reissueToken {
+				token, err := issueAgentResourceProxyToken(ctx, clt, agentName)
+				if err != nil {
+					cmdutil.Fatal("%v", err)
+				}
+				configUpdates["bearerToken"] = token
+			}
+			configChanged := len(configUpdates) != 0 || len(tlsUpdates) != 0
+			if serverChanged || configChanged {
+				if secret.Data == nil {
+					secret.Data = make(map[string][]byte)
+				}
+				if serverChanged {
+					secret.Data["server"] = []byte(strings.TrimRight(rpServerAddr, "/"))
+				}
+				if configChanged {
+					data, err := mergeClusterConfig(secret.Data["config"], configUpdates, tlsUpdates)
+					if err != nil {
+						cmdutil.Fatal("Could not update cluster config: %v", err)
+					}
+					secret.Data["config"] = data
+				}
+				_, err := clt.Clientset.CoreV1().Secrets(principalCfg.Namespace).Update(ctx, secret, metav1.UpdateOptions{})
 				if err != nil {
 					cmdutil.Fatal("Unable to save cluster secret: %v", err)
 				}
@@ -526,6 +639,7 @@ func NewAgentReconfigureCommand() *cobra.Command {
 	command.Flags().StringVar(&rpUsername, "resource-proxy-username", "", "The username for the resource-proxy")
 	command.Flags().StringVar(&rpPassword, "resource-proxy-password", "", "The password for the resource-proxy")
 	command.Flags().BoolVar(&reissueClientCert, "reissue-client-cert", false, "Reissue the agent's client cert")
+	command.Flags().BoolVar(&reissueToken, "reissue-token", false, "Reissue the agent's resource proxy bearer token")
 	command.Flags().IntVar(&days, "days", tlsutil.DefaultLeafCertValidityDays, "Number of days the client certificate is valid for (only used with --reissue-client-cert)")
 	addKeyGenFlags(command, &keyAlgorithm, &keySize, "only used with --reissue-client-cert")
 	return command
@@ -620,23 +734,4 @@ func loadClusterSecret(agentName string) (*v1alpha1.Cluster, error) {
 		return nil, fmt.Errorf("invalid cluster secret: %w", err)
 	}
 	return clus, nil
-}
-
-func saveClusterSecret(agentName string, clstr *v1alpha1.Cluster) error {
-	ctx := context.TODO()
-	clt, err := kube.NewKubernetesClientFromConfig(ctx, principalCfg.Namespace, "", principalCfg.KubeContext)
-	if err != nil {
-		return err
-	}
-	sec, err := clt.Clientset.CoreV1().Secrets(principalCfg.Namespace).Get(ctx, clusterSecretName(agentName), metav1.GetOptions{})
-	if errors.IsNotFound(err) {
-		_, err = clt.Clientset.CoreV1().Secrets(principalCfg.Namespace).Create(ctx, sec, metav1.CreateOptions{})
-	} else if err == nil {
-		err = cluster.ClusterToSecret(clstr, sec)
-		if err != nil {
-			cmdutil.Fatal("Could not convert cluster to secret: %v", err)
-		}
-		_, err = clt.Clientset.CoreV1().Secrets(principalCfg.Namespace).Update(ctx, sec, metav1.UpdateOptions{})
-	}
-	return err
 }

@@ -23,6 +23,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -33,6 +34,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/test/e2e/fixture"
 	"github.com/argoproj/argo-cd/gitops-engine/v3/pkg/health"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
+	"github.com/argoproj/argo-cd/v3/util/db"
 	"github.com/stretchr/testify/suite"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -167,7 +169,7 @@ func (suite *ResourceProxyTestSuite) Test_ResourceProxy_HTTP() {
 	requires.Equal(http.StatusBadGateway, resp.StatusCode)
 }
 
-func (suite *ResourceProxyTestSuite) validateResourceProxyViaArgoAPI(appName string) {
+func (suite *ResourceProxyTestSuite) validateResourceProxyViaArgoAPI(appName string) (*fixture.ArgoRestClient, *v1alpha1.Application) {
 
 	requires := suite.Require()
 
@@ -241,9 +243,19 @@ func (suite *ResourceProxyTestSuite) validateResourceProxyViaArgoAPI(appName str
 	}, 60*time.Second, 1*time.Second)
 	requires.NoError(err)
 
-	// Getting an existing resource belonging to the synced app through Argo's
-	// API must result in success.
-	resource, err := argoClient.GetResource(&app,
+	suite.requireLiveGuestbookDeployment(argoClient, &app)
+
+	// Getting a non-existing resource must result in failure
+	_, err = argoClient.GetResource(&app,
+		"apps", "v1", "Deployment", "guestbook", "kustomize-guestbook-backend", suite.T())
+	requires.Error(err)
+	return argoClient, &app
+}
+
+func (suite *ResourceProxyTestSuite) requireLiveGuestbookDeployment(argoClient *fixture.ArgoRestClient, app *v1alpha1.Application) {
+	suite.T().Helper()
+	requires := suite.Require()
+	resource, err := argoClient.GetResource(app,
 		"apps", "v1", "Deployment", "guestbook", "kustomize-guestbook-ui", suite.T())
 	requires.NoError(err)
 	napp := &appsv1.Deployment{}
@@ -251,16 +263,85 @@ func (suite *ResourceProxyTestSuite) validateResourceProxyViaArgoAPI(appName str
 	requires.NoError(err)
 	requires.Equal("Deployment", napp.Kind)
 	requires.Equal("kustomize-guestbook-ui", napp.Name)
-
-	// Getting a non-existing resource must result in failure
-	_, err = argoClient.GetResource(&app,
-		"apps", "v1", "Deployment", "guestbook", "kustomize-guestbook-backend", suite.T())
-	requires.Error(err)
 }
 
 // Test_ResourceProxy_Argo tests resource proxy via Argo CD API with manually created cluster secret
 func (suite *ResourceProxyTestSuite) Test_ResourceProxy_Argo() {
 	suite.validateResourceProxyViaArgoAPI("guestbook-rp")
+}
+
+func (suite *ResourceProxyTestSuite) Test_ResourceProxy_ManualToken() {
+	t := suite.T()
+	fixture.SkipIfAgentInClusterEnvVarIsSet(t)
+	requires := suite.Require()
+	agentName := fixture.AgentManagedName
+	secrets := suite.PrincipalClient.Clientset.CoreV1().Secrets(fixture.PrincipalNamespace)
+
+	// Use the CLI built by make setup-e2e and target the principal vcluster.
+	executeCtlCommand := func(args ...string) {
+		ctx, cancel := context.WithTimeout(suite.Ctx, 30*time.Second)
+		defer cancel()
+		flags := []string{"--principal-context", "vcluster-control-plane", "--principal-namespace", fixture.PrincipalNamespace}
+		output, err := exec.CommandContext(ctx, "../../dist/argocd-agentctl", append(flags, args...)...).CombinedOutput()
+		requires.NoError(err, "argocd-agentctl %s: %s", strings.Join(args, " "), output)
+	}
+
+	// Save original cluster secret to be restored on exit.
+	originalSecret, err := fixture.GetClusterSecret(suite.Ctx, suite.PrincipalClient, agentName)
+	requires.NoError(err)
+	proxyURL, err := url.Parse(string(originalSecret.Data["server"]))
+	requires.NoError(err)
+
+	// Deleting original cluster secret.
+	requires.NoError(fixture.StopProcess(agentName, t))
+	defer func() {
+		fixture.RestartAgent(t, agentName)
+		fixture.CheckReadiness(t, agentName)
+	}()
+	requires.Eventually(func() bool {
+		return !fixture.IsProcessRunning(agentName, t)
+	}, 30*time.Second, time.Second)
+
+	// Replace the original cluster secret so the CLI can provision it using the shared certificate from setup-e2e.
+	requires.NoError(fixture.DeleteClusterSecret(suite.Ctx, suite.PrincipalClient, agentName))
+	defer func() {
+		err := fixture.DeleteClusterSecret(suite.Ctx, suite.PrincipalClient, agentName)
+		if !errors.IsNotFound(err) {
+			suite.NoError(err)
+		}
+		originalSecret.ResourceVersion = ""
+		originalSecret.UID = ""
+		_, err = secrets.Create(suite.Ctx, originalSecret, metav1.CreateOptions{})
+		suite.NoError(err)
+	}()
+
+	executeCtlCommand("agent", "create", agentName, "--resource-proxy-server", proxyURL.Host)
+	secret, err := fixture.GetClusterSecret(suite.Ctx, suite.PrincipalClient, agentName)
+	requires.NoError(err)
+	before, err := db.SecretToCluster(secret)
+	requires.NoError(err)
+	requires.NotEmpty(before.Config.BearerToken)
+	clientCert, err := tls.X509KeyPair(before.Config.CertData, before.Config.KeyData)
+	requires.NoError(err)
+	// With a different certificate CN, a successful live read requires the JWT to identify this agent.
+	requires.NotEqual(agentName, clientCert.Leaf.Subject.CommonName, "live reads must use the token to select the managed agent")
+
+	requires.NoError(fixture.StartProcess(agentName, t))
+	fixture.CheckReadiness(t, agentName)
+	// The fixture syncs the guestbook app and fetches its live Deployment through Argo CD.
+	argoClient, app := suite.validateResourceProxyViaArgoAPI("guestbook-rp-token")
+
+	// Reissue the JWT, check that the TLS material is preserved, and repeat the live read through Argo CD.
+	executeCtlCommand("agent", "reconfigure", agentName, "--reissue-token")
+	secret, err = fixture.GetClusterSecret(suite.Ctx, suite.PrincipalClient, agentName)
+	requires.NoError(err)
+	after, err := db.SecretToCluster(secret)
+	requires.NoError(err)
+	requires.NotEmpty(after.Config.BearerToken)
+	requires.True(after.Config.BearerToken != before.Config.BearerToken, "bearer token should change")
+	requires.True(slices.Equal(before.Config.CertData, after.Config.CertData) &&
+		slices.Equal(before.Config.KeyData, after.Config.KeyData) && slices.Equal(before.Config.CAData, after.Config.CAData), "TLS material should be preserved")
+	suite.requireLiveGuestbookDeployment(argoClient, app)
 }
 
 // Test_SelfRegisteredSecret_ResourceProxy tests resource proxy via Argo CD API with self-registered cluster secret

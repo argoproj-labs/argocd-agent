@@ -275,13 +275,16 @@ This configuration includes:
 ### 5.1 Create Agent Configuration
 
 ```bash
+# Issue the shared resource proxy client certificate once
+argocd-agentctl pki issue shared-client \
+  --principal-context <control-plane-context> \
+  --principal-namespace argocd
+
 # Create agent configuration on the principal
 argocd-agentctl agent create my-first-agent \
   --principal-context <control-plane-context> \
   --principal-namespace argocd \
-  --resource-proxy-server <principal-external-ip>:9090 \
-  --resource-proxy-username my-first-agent \
-  --resource-proxy-password "$(openssl rand -base64 32)"
+  --resource-proxy-server <principal-external-ip>:9090
 ```
 
 ### 5.2 Issue Agent Client Certificate

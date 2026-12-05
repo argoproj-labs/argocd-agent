@@ -220,7 +220,7 @@ func CreateClusterWithBearerToken(ctx context.Context, kubeclient kubernetes.Int
 	logCtx.Info("Successfully issued resource proxy token")
 
 	// Read shared client certificate for mTLS
-	clientCert, clientKey, caData, err := readClientCertFromSecret(ctx, kubeclient, namespace, clientCertSecretName)
+	clientCert, clientKey, caData, err := ReadClientCertFromSecret(ctx, kubeclient, namespace, clientCertSecretName)
 	if err != nil {
 		return fmt.Errorf("could not read client certificate from secret %s: %w", clientCertSecretName, err)
 	}
@@ -362,7 +362,7 @@ func UpdateClusterTLSFromSecret(ctx context.Context, kubeclient kubernetes.Inter
 		return false, fmt.Errorf("could not parse cluster secret: %w", err)
 	}
 
-	clientCert, clientKey, caData, err := readClientCertFromSecret(ctx, kubeclient, namespace, clientCertSecretName)
+	clientCert, clientKey, caData, err := ReadClientCertFromSecret(ctx, kubeclient, namespace, clientCertSecretName)
 	if err != nil {
 		return false, fmt.Errorf("could not read client certificate from secret %s: %w", clientCertSecretName, err)
 	}
@@ -390,10 +390,10 @@ func UpdateClusterTLSFromSecret(ctx context.Context, kubeclient kubernetes.Inter
 	return true, nil
 }
 
-// readClientCertFromSecret reads TLS credentials from an existing Kubernetes TLS secret.
+// ReadClientCertFromSecret reads TLS credentials from an existing Kubernetes TLS secret.
 // If secret contains tls.crt and tls.key, it returns the credentials. If ca.crt is not present in the
 // secret, it is read from the principal CA secret in the same namespace.
-func readClientCertFromSecret(ctx context.Context, kubeclient kubernetes.Interface, namespace, secretName string) (clientCert, clientKey, caData string, err error) {
+func ReadClientCertFromSecret(ctx context.Context, kubeclient kubernetes.Interface, namespace, secretName string) (clientCert, clientKey, caData string, err error) {
 	secret, err := kubeclient.CoreV1().Secrets(namespace).Get(ctx, secretName, metav1.GetOptions{})
 	if err != nil {
 		return "", "", "", fmt.Errorf("could not read TLS secret %s/%s: %w", namespace, secretName, err)
