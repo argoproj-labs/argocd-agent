@@ -143,7 +143,7 @@ func WriteEnvVarsToFile(vars map[string]string) error {
 	for k, v := range allVars {
 		fmt.Fprintf(&buf, "%s=%s\n", k, v)
 	}
-	return os.WriteFile(EnvVariablesFromE2EFile, []byte(buf.String()), 0644)
+	return os.WriteFile(EnvVariablesFromE2EFile, []byte(buf.String()), 0o644)
 }
 
 // ClearEnvVarsFile removes extra environment variables from the config file,
@@ -336,7 +336,7 @@ func (suite *BaseSuite) SetupTest() {
 	suite.Require().Eventually(func() bool {
 		project := &argoapp.AppProject{}
 		hash := appproject.HashAgentName("agent-autonomous")
-		key := types.NamespacedName{Name: hash+"-agent-autonomous-default", Namespace: PrincipalNamespace}
+		key := types.NamespacedName{Name: hash + "-agent-autonomous-default", Namespace: PrincipalNamespace}
 		err := suite.PrincipalClient.Get(suite.Ctx, key, project, metav1.GetOptions{})
 		return err == nil && len(project.Annotations) > 0 && project.Annotations["created"] == now
 	}, 30*time.Second, 1*time.Second)
@@ -450,7 +450,6 @@ func EnsureUpdate(ctx context.Context, kclient KubeClient, obj KubeObject, updat
 }
 
 func CleanUp(ctx context.Context, principalClient KubeClient, managedAgentClient KubeClient, autonomousAgentClient KubeClient, clusterDetails *ClusterDetails) error {
-
 	var list argoapp.ApplicationList
 	var err error
 

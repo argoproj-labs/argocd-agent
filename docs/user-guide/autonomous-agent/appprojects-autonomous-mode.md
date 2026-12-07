@@ -182,3 +182,6 @@ See [Ignore sync label](../ignore-sync.md) for the full label reference, includi
 Before Argo CD Agent 0.12.0, the AppProject's prefixed name on the principal did not include a hash of the agent's name. This could cause collisions
 on the principal if two agent's had a similar naming scheme. With the hash now provide some AppProjects will still exist on the principal that have
 the prefixed scheme `{agent-name}-{project-name}`. It is recommended to clean up these AppProjects by deleting them.
+
+Before deleting these AppProjects ensure that you scale the principal down to 0 replicas as attempting to delete these resources. If the principal
+is active, it's AppProject deletion callback will recreate them.
