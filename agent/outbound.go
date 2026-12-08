@@ -582,8 +582,7 @@ func (a *Agent) handleGPGKeyUpdate(old, new *corev1.ConfigMap) {
 	// In-place adoption changes the resync identity from the local UID to the source UID.
 	oldKey, newKey := resources.NewResourceKeyFromGPGKey(old), resources.NewResourceKeyFromGPGKey(new)
 	if oldKey != newKey {
-		a.resources.Remove(oldKey)
-		a.resources.Add(newKey)
+		a.resources.Replace(oldKey, newKey)
 	}
 
 	if a.gpgKeyManager.RevertGPGKeyChanges(a.context, new, a.sourceCache.GPGKey) {

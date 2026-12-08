@@ -241,6 +241,15 @@ func (r *Resources) Remove(key ResourceKey) {
 	delete(r.resources, key)
 }
 
+// Replace swaps oldKey for newKey under one lock, so a concurrent GetAll sees either key set, never neither.
+func (r *Resources) Replace(oldKey, newKey ResourceKey) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	delete(r.resources, oldKey)
+	r.resources[newKey] = true
+}
+
 func (r *Resources) GetAll() []ResourceKey {
 	if r == nil {
 		return []ResourceKey{}
