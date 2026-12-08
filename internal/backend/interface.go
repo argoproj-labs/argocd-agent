@@ -23,6 +23,7 @@ import (
 
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type ContextKey string
@@ -131,7 +132,7 @@ type GPGKey interface {
 	Get(ctx context.Context, name string, namespace string) (*corev1.ConfigMap, error)
 	Create(ctx context.Context, cm *corev1.ConfigMap) (*corev1.ConfigMap, error)
 	Update(ctx context.Context, cm *corev1.ConfigMap) (*corev1.ConfigMap, error)
-	Delete(ctx context.Context, name string, namespace string, deletionPropagation *DeletionPropagation) error
+	Delete(ctx context.Context, name string, namespace string, opts metav1.DeleteOptions) error
 	StartInformer(ctx context.Context) error
 	EnsureSynced(duration time.Duration) error
 }

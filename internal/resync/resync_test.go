@@ -28,6 +28,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -745,6 +746,49 @@ func Test_sendRequestUpdate_GPGKey(t *testing.T) {
 		assert.False(t, shutdown)
 		assert.Equal(t, event.EventRequestUpdate.String(), ev.Type())
 	})
+}
+
+func Test_ResyncPreinstalledGPGKey(t *testing.T) {
+	for _, principalHasCopy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("principalHasCopy=%t", principalHasCopy), func(t *testing.T) {
+			ctx := context.Background()
+			agent := createFakeHandler(t)
+			principal := createFakeHandler(t)
+			principal.role = manager.ManagerRolePrincipal
+			gvr, err := getGroupVersionResource("GPGKey")
+			require.NoError(t, err)
+			local := fakeUnresGPGKey()
+			_, err = agent.dynClient.Resource(gvr).Namespace(local.GetNamespace()).Create(ctx, local, v1.CreateOptions{})
+			require.NoError(t, err)
+			if principalHasCopy {
+				source := local.DeepCopy()
+				source.SetUID("principal-uid")
+				_, err = principal.dynClient.Resource(gvr).Namespace(source.GetNamespace()).Create(ctx, source, v1.CreateOptions{})
+				require.NoError(t, err)
+			}
+			agent.resources.Add(resources.ResourceKey{Kind: "GPGKey", Name: local.GetName(), Namespace: local.GetNamespace(), UID: string(local.GetUID())})
+			agent.SendRequestUpdates(ctx)
+			require.Equal(t, 1, agent.sendQ.Len())
+			requestEvent, _ := agent.sendQ.Get()
+			var req event.RequestUpdate
+			require.NoError(t, requestEvent.DataAs(&req))
+			require.Equal(t, string(local.GetUID()), req.UID)
+			require.Empty(t, req.Checksum)
+			require.NoError(t, principal.ProcessRequestUpdateEvent(ctx, testAgentName, types.AgentModeManaged, &req))
+			require.Equal(t, 1, principal.sendQ.Len())
+			reply, _ := principal.sendQ.Get()
+			var cm corev1.ConfigMap
+			require.NoError(t, reply.DataAs(&cm))
+			if principalHasCopy {
+				require.Equal(t, event.SpecUpdate.String(), reply.Type())
+				require.Equal(t, "principal-uid", string(cm.UID))
+			} else {
+				require.Equal(t, event.Delete.String(), reply.Type())
+				require.Equal(t, local.GetUID(), cm.UID)
+				require.Empty(t, cm.ResourceVersion)
+			}
+		})
+	}
 }
 
 func Test_ProcessRequestUpdateEvent_GPGKey(t *testing.T) {

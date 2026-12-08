@@ -440,6 +440,37 @@ func (suite *GPGKeyTestSuite) Test_GPGKey_DeletedWhilePrincipalDown() {
 	}, 90*time.Second, 1*time.Second, "stale GPG keys ConfigMap should be removed from managed-agent after principal reconnects")
 }
 
+// Start the agent with Argo CD's preinstalled ConfigMap and no principal copy.
+func (suite *GPGKeyTestSuite) Test_GPGKey_PreinstalledBeforeFirstSync() {
+	t := suite.T()
+	requires := suite.Require()
+	fixture.SkipIfAgentInClusterEnvVarIsSet(t)
+	defer func() {
+		if !fixture.IsProcessRunning(fixture.AgentManagedName, t) {
+			requires.NoError(fixture.StartProcess(fixture.AgentManagedName, t))
+			fixture.CheckReadiness(t, fixture.AgentManagedName)
+		}
+	}()
+	requires.NoError(fixture.StopProcess(fixture.AgentManagedName, t))
+
+	key := types.NamespacedName{Name: common.ArgoCDGPGKeysConfigMapName, Namespace: fixture.ManagedAgentNamespace}
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}}
+	requires.NoError(suite.ManagedAgentClient.Create(suite.Ctx, cm, metav1.CreateOptions{}))
+	// Remove only our fixture if an assertion fails, so suite teardown can proceed.
+	defer func() {
+		err := suite.ManagedAgentClient.Delete(suite.Ctx, cm, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &cm.UID}})
+		if !errors.IsNotFound(err) {
+			requires.NoError(err)
+		}
+	}()
+
+	requires.NoError(fixture.StartProcess(fixture.AgentManagedName, t))
+	fixture.CheckReadiness(t, fixture.AgentManagedName)
+	requires.Eventually(func() bool {
+		return errors.IsNotFound(suite.ManagedAgentClient.Get(suite.Ctx, key, &corev1.ConfigMap{}, metav1.GetOptions{}))
+	}, 60*time.Second, time.Second, "resync should remove the unannotated bootstrap ConfigMap")
+}
+
 func TestGPGKeyTestSuite(t *testing.T) {
 	suite.Run(t, new(GPGKeyTestSuite))
 }
