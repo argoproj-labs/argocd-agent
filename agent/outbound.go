@@ -569,11 +569,6 @@ func (a *Agent) handleGPGKeyUpdate(old, new *corev1.ConfigMap) {
 	a.watchLock.Lock()
 	defer a.watchLock.Unlock()
 
-	if a.gpgKeyManager.RevertGPGKeyChanges(a.context, new, a.sourceCache.GPGKey) {
-		logCtx.Debug("Modifications done to GPG keys ConfigMap are reverted")
-		return
-	}
-
 	if a.mode.IsAutonomous() {
 		logCtx.Debug("Skipping GPG key event because the agent is not in managed mode")
 		return
@@ -589,6 +584,11 @@ func (a *Agent) handleGPGKeyUpdate(old, new *corev1.ConfigMap) {
 	if oldKey != newKey {
 		a.resources.Remove(oldKey)
 		a.resources.Add(newKey)
+	}
+
+	if a.gpgKeyManager.RevertGPGKeyChanges(a.context, new, a.sourceCache.GPGKey) {
+		logCtx.Debug("Modifications done to GPG keys ConfigMap are reverted")
+		return
 	}
 }
 
