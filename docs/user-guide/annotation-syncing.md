@@ -106,8 +106,11 @@ The behaviour is:
   ride along on the event, but no part of that path applies them, so a refresh
   requested in the same update has to be requested again afterwards.
 - Request one on the agent's copy and its own controller performs it without
-  waiting on anything. The request still travels up, so the principal's copy
-  shows it rather than disagreeing.
+  waiting on anything. The request travels up as well, but the principal does
+  not reliably show it: a controller that consumes the request before the
+  event carrying it has been sent leaves one event where there were two, and
+  that one no longer carries the annotation. Nothing is lost by this — the
+  refresh has already happened — and the two sides do not end up disagreeing.
 - The controller removes the annotations once it has refreshed, and that
   removal propagates back, so neither side is left with a stale request.
 
@@ -134,9 +137,13 @@ comma-separated list of glob patterns.
     truth re-sends them on each cycle.
 
     Change the list on both sides together. That narrows the window but does
-    not close it: an event rendered under the old list is not redrawn when the
-    list changes, so one already queued, or still waiting to be acknowledged,
-    arrives afterwards and is merged under the new one. A lost value comes
+    not close it, and the two directions close it differently. An event an
+    agent has queued was rendered under the list in force when it was built
+    and is not redrawn, so it arrives after the change and is merged under the
+    new list. The principal instead filters each event as it goes on the wire,
+    on every send and every retry, so narrowing its list drops the key from an
+    event already queued or still awaiting an acknowledgement — and the agent
+    reads that absence as a deletion. A lost value comes
     back on the next update the source of truth makes to that Application, or
     on the resync an agent runs once at startup. Reconnecting does not repeat
     that resync, so an Application nothing else touches stays short of the
@@ -269,8 +276,9 @@ others. List the specific prefixes you need instead.
 Do not read the absence of a warning as approval, though. The check matches
 each reserved key literally and rejects anything that *begins* with
 `argocd-agent.argoproj.io/`, so a pattern reaching those keys only through a
-wildcard — `argocd-agent.argoproj.i?/example`, say — is accepted and then
-covers nothing. A reserved key keeps its behaviour either way: its class is
+wildcard — `argocd-agent.argoproj.i?/example`, say — is accepted. It still
+does nothing for the keys it was aimed at, and only covers whatever else it
+happens to match. A reserved key keeps its behaviour either way: its class is
 decided before the allow list is consulted, so no entry can change it.
 
 ## Why unknown annotations are not synced

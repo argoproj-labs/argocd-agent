@@ -90,6 +90,12 @@ spec:
                 name: {{ include "argocd-agent-principal.configMapName" . }}
                 key: principal.log.full-detail
                 optional: true
+          - name: ARGOCD_PRINCIPAL_APPLICATION_ANNOTATIONS_ALLOW_LIST
+            valueFrom:
+              configMapKeyRef:
+                name: {{ include "argocd-agent-principal.configMapName" . }}
+                key: principal.application.annotations.allow-list
+                optional: true
           - name: ARGOCD_PRINCIPAL_LOG_FORMAT
             valueFrom:
               configMapKeyRef:

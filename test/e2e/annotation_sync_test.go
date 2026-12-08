@@ -17,6 +17,8 @@ package e2e
 import (
 	"context"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,13 +87,28 @@ func eventuallyLacksAnnotation(t *testing.T, ctx context.Context, client fixture
 // cannot express.
 func consistentlyLacksAnnotation(t *testing.T, ctx context.Context, client fixture.KubeClient, appKey types.NamespacedName, key, msg string) {
 	t.Helper()
+
+	// require.Never runs the condition on a worker goroutine, where failing an
+	// assertion exits that goroutine alone and leaves the test running on. The
+	// read error is carried back and reported here instead.
+	var mu sync.Mutex
+	var readErr error
+
 	require.Never(t, func() bool {
 		annotations, err := annotationsOf(ctx, client, appKey)
-		require.NoError(t, err, "failed to read Application while checking annotation absence")
-
+		if err != nil {
+			mu.Lock()
+			readErr = err
+			mu.Unlock()
+			return false
+		}
 		_, ok := annotations[key]
 		return ok
 	}, 20*time.Second, 2*time.Second, msg)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.NoError(t, readErr, "failed to read Application while checking annotation absence")
 }
 
 // annotateApp sets annotations on an Application, retrying on conflict.
@@ -131,14 +148,32 @@ func reconciledAtOf(ctx context.Context, client fixture.KubeClient, key types.Na
 	return app.Status.ReconciledAt.String()
 }
 
-// reconciledAtBaseline reads status.reconciledAt, then waits out the rest of
-// that second. reconciledAt has second precision, so without the wait a
-// reconcile triggered right after can carry the same value and read as one
-// that never happened.
-func reconciledAtBaseline(ctx context.Context, client fixture.KubeClient, key types.NamespacedName) string {
-	before := reconciledAtOf(ctx, client, key)
-	time.Sleep(1100 * time.Millisecond)
-	return before
+// reconciledAtBaseline returns a status.reconciledAt that the next reconcile
+// is guaranteed to differ from.
+//
+// reconciledAt has second precision, so a reconcile triggered right after the
+// baseline is read can carry the same value and read as one that never
+// happened. It settles on a value that held still across a whole second: no
+// reconcile is then in flight, and the current second is already past the one
+// the value names, so whatever comes next is strictly later.
+func reconciledAtBaseline(t *testing.T, ctx context.Context, client fixture.KubeClient, key types.NamespacedName) string {
+	t.Helper()
+
+	deadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(deadline) {
+		before := reconciledAtOf(ctx, client, key)
+		if before == "" {
+			time.Sleep(time.Second)
+			continue
+		}
+		time.Sleep(1100 * time.Millisecond)
+		if reconciledAtOf(ctx, client, key) == before {
+			return before
+		}
+	}
+
+	t.Fatalf("Application %s did not reconcile and settle before a refresh was requested", key)
+	return ""
 }
 
 // eventuallyReconciledAfter waits until the Application's reconciledAt differs
@@ -380,7 +415,7 @@ func (suite *AnnotationSyncTestSuite) Test_RefreshAnnotation_Managed() {
 	principalKey, agentKey := createManagedAnnotationApp(suite.T(), suite.Ctx, suite.PrincipalClient, suite.ManagedAgentClient, "ann-refresh-managed")
 
 	suite.T().Log("Setting refresh on the principal reaches the agent and is then consumed")
-	before := reconciledAtBaseline(suite.Ctx, suite.ManagedAgentClient, agentKey)
+	before := reconciledAtBaseline(suite.T(), suite.Ctx, suite.ManagedAgentClient, agentKey)
 	annotateApp(suite.T(), suite.Ctx, suite.PrincipalClient, principalKey, map[string]string{
 		argoapp.AnnotationKeyRefresh: "normal",
 	})
@@ -402,11 +437,7 @@ func (suite *AnnotationSyncTestSuite) Test_RefreshAnnotation_Autonomous() {
 	agentKey, principalKey := createAutonomousAnnotationApp(suite.T(), suite.Ctx, suite.AutonomousAgentClient, suite.PrincipalClient, "ann-refresh-autonomous")
 
 	suite.T().Log("Refresh requested on the principal is delivered to the agent and consumed there")
-	require.Eventually(suite.T(), func() bool {
-		return reconciledAtOf(suite.Ctx, suite.AutonomousAgentClient, agentKey) != ""
-	}, 90*time.Second, 1*time.Second,
-		"the agent should reconcile the Application before the refresh is requested")
-	before := reconciledAtBaseline(suite.Ctx, suite.AutonomousAgentClient, agentKey)
+	before := reconciledAtBaseline(suite.T(), suite.Ctx, suite.AutonomousAgentClient, agentKey)
 	annotateApp(suite.T(), suite.Ctx, suite.PrincipalClient, principalKey, map[string]string{
 		argoapp.AnnotationKeyRefresh: "normal",
 	})
@@ -418,7 +449,7 @@ func (suite *AnnotationSyncTestSuite) Test_RefreshAnnotation_Autonomous() {
 		"the refresh annotation must not be left stranded on the principal")
 
 	suite.T().Log("Refresh requested on the agent is consumed and does not strand on the principal")
-	before = reconciledAtBaseline(suite.Ctx, suite.AutonomousAgentClient, agentKey)
+	before = reconciledAtBaseline(suite.T(), suite.Ctx, suite.AutonomousAgentClient, agentKey)
 	annotateApp(suite.T(), suite.Ctx, suite.AutonomousAgentClient, agentKey, map[string]string{
 		argoapp.AnnotationKeyRefresh: "normal",
 	})
@@ -480,9 +511,16 @@ func (suite *AnnotationAllowListTestSuite) configure(allowList string) {
 // full budget only turns a clear failure into a timeout.
 func waitHealthy(t *testing.T, name, url string) {
 	t.Helper()
+
+	// require.Eventually runs the condition on a worker goroutine, so a fatal
+	// error raised there would exit that goroutine and leave the wait running
+	// out its full budget. Report the exit back and fail here instead.
+	var exited atomic.Bool
+
 	require.Eventually(t, func() bool {
 		if !fixture.IsProcessRunning(name, t) {
-			t.Fatalf("%s exited instead of becoming ready; see /tmp/argocd-agent-e2e-process-output.log", name)
+			exited.Store(true)
+			return true
 		}
 		resp, err := http.Get(url)
 		if err != nil {
@@ -491,11 +529,10 @@ func waitHealthy(t *testing.T, name, url string) {
 		defer resp.Body.Close()
 		return resp.StatusCode == http.StatusOK
 	}, 5*time.Minute, 2*time.Second, "%s did not become ready after a restart", name)
-}
 
-func (suite *AnnotationAllowListTestSuite) TearDownTest() {
-	suite.BaseSuite.TearDownTest()
-	suite.configure("")
+	if exited.Load() {
+		t.Fatalf("%s exited instead of becoming ready; see /tmp/argocd-agent-e2e-process-output.log", name)
+	}
 }
 
 func (suite *AnnotationAllowListTestSuite) Test_AllowListedAnnotationIsTransferred() {
@@ -512,6 +549,10 @@ func (suite *AnnotationAllowListTestSuite) Test_AllowListedAnnotationIsTransferr
 		"an annotation that is not allow-listed must not be transferred")
 
 	t.Log("With the allow list configured on both sides it is transferred")
+	// Registered before the override, and on the test rather than in
+	// TearDownTest, so that the shared configuration is restored even when the
+	// fixture's own cleanup fails first and never reaches its last statement.
+	t.Cleanup(func() { suite.configure("") })
 	suite.configure("argocd-image-updater.argoproj.io/*")
 
 	// Re-stamp the annotation so there is a fresh event after the restart.
