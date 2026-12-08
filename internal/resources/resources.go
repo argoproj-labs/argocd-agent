@@ -92,8 +92,7 @@ func NewResourceKeyFromRepository(repo *corev1.Secret) ResourceKey {
 }
 
 func NewResourceKeyFromGPGKey(cm *corev1.ConfigMap) ResourceKey {
-	sourceUID, ok := cm.Annotations[manager.SourceUIDAnnotation]
-	if ok {
+	if sourceUID := cm.Annotations[manager.SourceUIDAnnotation]; sourceUID != "" {
 		return newResourceKey(gpgKeyKind, cm.Name, cm.Namespace, sourceUID)
 	}
 	return newResourceKey(gpgKeyKind, cm.Name, cm.Namespace, string(cm.UID))

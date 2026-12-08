@@ -583,6 +583,13 @@ func (a *Agent) handleGPGKeyUpdate(old, new *corev1.ConfigMap) {
 		logCtx.Debug("Skipping GPG key event because the GPG key is not managed")
 		return
 	}
+
+	// In-place adoption changes the resync identity from the local UID to the source UID.
+	oldKey, newKey := resources.NewResourceKeyFromGPGKey(old), resources.NewResourceKeyFromGPGKey(new)
+	if oldKey != newKey {
+		a.resources.Remove(oldKey)
+		a.resources.Add(newKey)
+	}
 }
 
 func (a *Agent) handleGPGKeyDeletion(cm *corev1.ConfigMap) {

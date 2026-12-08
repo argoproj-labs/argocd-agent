@@ -23,6 +23,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/auth"
 	"github.com/argoproj-labs/argocd-agent/internal/backend"
 	"github.com/argoproj-labs/argocd-agent/internal/checkpoint"
+	"github.com/argoproj-labs/argocd-agent/internal/config"
 	"github.com/argoproj-labs/argocd-agent/internal/event"
 	"github.com/argoproj-labs/argocd-agent/internal/event/targets"
 	"github.com/argoproj-labs/argocd-agent/internal/logging"
@@ -30,6 +31,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/manager/application"
 	"github.com/argoproj-labs/argocd-agent/internal/metrics"
+	"github.com/argoproj-labs/argocd-agent/internal/resources"
 	"github.com/argoproj-labs/argocd-agent/internal/resync"
 	"github.com/argoproj-labs/argocd-agent/internal/tracing"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
@@ -42,6 +44,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ktypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/util/retry"
 )
 
 /*
@@ -1281,6 +1284,15 @@ func (a *Agent) processIncomingGPGKey(ev *event.Event) error {
 	incomingCM.SetNamespace(a.namespace)
 	incomingCM.OwnerReferences = nil
 
+	if ev.Type() == event.Delete {
+		if incomingCM.ResourceVersion == "" {
+			return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+				return a.deleteGPGKey(incomingCM, true)
+			})
+		}
+		return a.deleteGPGKey(incomingCM, false)
+	}
+
 	var exists, sourceUIDMatch bool
 	exists, sourceUIDMatch, err = a.gpgKeyManager.CompareSourceUID(a.context, incomingCM)
 	if err != nil {
@@ -1300,12 +1312,11 @@ func (a *Agent) processIncomingGPGKey(ev *event.Event) error {
 			} else {
 				if a.effectiveMismatchPolicy(incomingCM) == manager.MismatchPolicyUpsert {
 					logCtx.Info("GPG key source UID mismatch, upsert policy: updating in-place")
-					stampSourceUID(&incomingCM.ObjectMeta, string(incomingCM.UID))
 					_, err := a.updateGPGKey(incomingCM)
 					return err
 				}
 				logCtx.Debug("GPG key already exists with a different source UID. Deleting the existing GPG key")
-				if err := a.deleteGPGKey(incomingCM); err != nil {
+				if err := a.deleteGPGKey(incomingCM, false); err != nil {
 					return fmt.Errorf("could not delete existing GPG key prior to creation: %w", err)
 				}
 			}
@@ -1328,12 +1339,11 @@ func (a *Agent) processIncomingGPGKey(ev *event.Event) error {
 		if !sourceUIDMatch {
 			if a.effectiveMismatchPolicy(incomingCM) == manager.MismatchPolicyUpsert {
 				logCtx.Info("GPG key source UID mismatch, upsert policy: updating in-place")
-				stampSourceUID(&incomingCM.ObjectMeta, string(incomingCM.UID))
 				_, err := a.updateGPGKey(incomingCM)
 				return err
 			}
 			logCtx.Debug("Source UID mismatch between the incoming GPG key and existing GPG key. Deleting the existing GPG key")
-			if err := a.deleteGPGKey(incomingCM); err != nil {
+			if err := a.deleteGPGKey(incomingCM, false); err != nil {
 				return fmt.Errorf("could not delete existing GPG key prior to creation: %w", err)
 			}
 
@@ -1349,11 +1359,6 @@ func (a *Agent) processIncomingGPGKey(ev *event.Event) error {
 			logging.LogActionError(logCtx, "gpgkey", "update", incomingCM, err)
 		}
 
-	case event.Delete:
-		err = a.deleteGPGKey(incomingCM)
-		if err != nil {
-			logging.LogActionError(logCtx, "gpgkey", "delete", incomingCM, err)
-		}
 	default:
 		logCtx.Warnf("Received an unknown event: %s. Protocol mismatch?", ev.Type())
 	}
@@ -1411,11 +1416,12 @@ func (a *Agent) updateGPGKey(incoming *corev1.ConfigMap) (*corev1.ConfigMap, err
 		logCtx.Tracef("New resource version: %s", incoming.ResourceVersion)
 	}
 
+	stampSourceUID(&incoming.ObjectMeta, string(incoming.UID))
 	a.sourceCache.GPGKey.Set(incoming.UID, incoming.Data)
 	return a.gpgKeyManager.UpdateManagedGPGKey(a.context, incoming)
 }
 
-func (a *Agent) deleteGPGKey(cm *corev1.ConfigMap) error {
+func (a *Agent) deleteGPGKey(cm *corev1.ConfigMap, resyncDelete bool) error {
 	cm.SetNamespace(a.namespace)
 
 	logCtx := a.logGrpcEvent().WithFields(logrus.Fields{
@@ -1423,39 +1429,44 @@ func (a *Agent) deleteGPGKey(cm *corev1.ConfigMap) error {
 		"gpgKey": cm.Name,
 	})
 
+	existing, err := a.gpgKeyManager.Get(a.context, cm.Name, cm.Namespace)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if resyncDelete {
+		current := resources.NewResourceKeyFromGPGKey(existing)
+		if current.UID != string(cm.UID) || cm.UID == "" || existing.Labels[config.SkipSyncLabel] == "true" {
+			return nil
+		}
+	}
 	if !a.gpgKeyManager.IsManaged(cm.Name) {
 		return fmt.Errorf("GPG key ConfigMap %s is not managed", cm.Name)
 	}
 
-	existing, err := a.gpgKeyManager.Get(a.context, cm.Name, cm.Namespace)
-	if err != nil {
-		return err
+	expectedUID := ktypes.UID(existing.Annotations[manager.SourceUIDAnnotation])
+	if expectedUID != "" {
+		a.deletions.MarkExpected(expectedUID)
 	}
-
-	sourceUID := existing.Annotations[manager.SourceUIDAnnotation]
-	expectedUID := ktypes.UID(sourceUID)
-	a.deletions.MarkExpected(expectedUID)
-
-	deletionPropagation := backend.DeletePropagationBackground
-	err = a.gpgKeyManager.Delete(a.context, cm.Name, cm.Namespace, &deletionPropagation)
+	propagation := metav1.DeletePropagationBackground
+	opts := metav1.DeleteOptions{PropagationPolicy: &propagation}
+	if resyncDelete {
+		opts.Preconditions = &metav1.Preconditions{UID: &existing.UID, ResourceVersion: &existing.ResourceVersion}
+	}
+	err = a.gpgKeyManager.Delete(a.context, cm.Name, cm.Namespace, opts)
 	if err != nil {
+		a.deletions.Unmark(expectedUID)
 		if apierrors.IsNotFound(err) {
-			logCtx.Debug("GPG key ConfigMap is not found, perhaps it is already deleted")
-			a.sourceCache.GPGKey.Delete(existing.UID)
-			a.deletions.Unmark(expectedUID)
-			if unmanageErr := a.gpgKeyManager.Unmanage(cm.Name); unmanageErr != nil {
-				logCtx.Debugf("Could not unmanage GPG key ConfigMap %s: %v", cm.Name, unmanageErr)
-			}
 			return nil
 		}
 		return err
 	}
 
-	a.sourceCache.GPGKey.Delete(existing.UID)
-
-	err = a.gpgKeyManager.Unmanage(cm.Name)
-	if err != nil {
-		a.logGrpcEvent().Warnf("Could not unmanage GPG key ConfigMap %s: %v", cm.Name, err)
+	a.sourceCache.GPGKey.Delete(expectedUID)
+	if err := a.gpgKeyManager.Unmanage(cm.Name); err != nil {
+		logCtx.Debugf("Could not unmanage GPG key ConfigMap %s: %v", cm.Name, err)
 	}
 
 	return nil
