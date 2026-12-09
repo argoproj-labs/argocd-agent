@@ -794,7 +794,7 @@ func (a *Agent) populateSourceCache(ctx context.Context) error {
 	}
 
 	log().Infof("Recreating repository spec cache from existing resources on cluster")
-	for _, secretType := range []string{common.LabelValueSecretTypeRepository, common.LabelValueSecretTypeRepoCreds} {
+	for _, secretType := range kuberepository.SyncedSecretTypes {
 		repoList, err := a.repoManager.List(ctx, backend.RepositorySelector{
 			Namespace: a.namespace,
 			Labels: map[string]string{

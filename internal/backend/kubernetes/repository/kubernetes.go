@@ -17,6 +17,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/argoproj-labs/argocd-agent/internal/backend"
@@ -33,6 +34,18 @@ import (
 )
 
 var _ backend.Repository = &KubernetesBackend{}
+
+// SyncedSecretTypes are the values of the argocd.argoproj.io/secret-type label
+// for the repository secrets that are synchronized between the principal and
+// its agents. It covers read credentials (repository, repo-creds) and the
+// write credentials that Argo CD's Source Hydrator uses (repository-write,
+// repo-write-creds).
+var SyncedSecretTypes = []string{
+	common.LabelValueSecretTypeRepository,
+	common.LabelValueSecretTypeRepoCreds,
+	common.LabelValueSecretTypeRepositoryWrite,
+	common.LabelValueSecretTypeRepoCredsWrite,
+}
 
 // KubernetesBackend is an implementation of the backend.Repository interface, which is used to manage Argo CD Repository secrets.
 // KubernetesBackend stores/retrieves all data from Argo CD Repository secrets on the cluster that is local to the agent/principal.
@@ -177,12 +190,11 @@ func isValidRepositorySecret(res *corev1.Secret, namespace string) bool {
 		return false
 	}
 
-	// Watch only repository and repo-creds secrets
+	// Watch only the repository secret types that are synchronized
 	if res.Labels == nil {
 		return false
 	}
-	secretType := res.Labels[common.LabelKeySecretType]
-	if secretType != common.LabelValueSecretTypeRepository && secretType != common.LabelValueSecretTypeRepoCreds {
+	if !slices.Contains(SyncedSecretTypes, res.Labels[common.LabelKeySecretType]) {
 		return false
 	}
 
