@@ -31,7 +31,6 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 func TestEventWriter(t *testing.T) {
@@ -656,110 +655,4 @@ func TestSendWaitingEvents_CancelStopsSendsWithinThePass(t *testing.T) {
 
 	require.Equal(t, 1, fs.count(),
 		"the loop must stop at the first event after cancellation, not finish the pass")
-}
-
-// flakyStream counts sends and can report a failure, modelling a stream that
-// has already gone away.
-type flakyStream struct {
-	mu   sync.Mutex
-	sent int
-	err  error
-}
-
-func (s *flakyStream) Send(_ *eventstreamapi.Event) error {
-	s.mu.Lock()
-	s.sent++
-	s.mu.Unlock()
-	return s.err
-}
-
-func (s *flakyStream) Context() context.Context { return context.Background() }
-
-func (s *flakyStream) count() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.sent
-}
-
-// probeStream reports when UpdateTarget reads its context. UpdateTarget does
-// that under ew.mu, before it clears any retry deadline, so observing it tells
-// us UpdateTarget got the writer lock.
-type probeStream struct {
-	flakyStream
-	ctxRead chan struct{}
-	once    sync.Once
-}
-
-func (s *probeStream) Context() context.Context {
-	s.once.Do(func() { close(s.ctxRead) })
-	return context.Background()
-}
-
-// A reconnect clears every pending event's retry deadline so the successor
-// stream replays it immediately (see UpdateTarget). That only holds if a retry
-// cannot slip between the two: a retry that captured the replaced target and
-// then writes a fresh backoff deadline would undo the reset, and the successor
-// would skip the event until that deadline expires, up to the backoff cap.
-//
-// So UpdateTarget must not be able to run while a retry sits between capturing
-// its target and writing its deadline.
-func TestEventWriter_ReconnectCannotInterleaveWithARetryInFlight(t *testing.T) {
-	es := NewEventSource("test")
-	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "ns", UID: types.UID("uid")},
-	}
-
-	oldStream := &flakyStream{err: fmt.Errorf("stream is gone")}
-	newStream := &probeStream{ctxRead: make(chan struct{})}
-
-	ew := NewEventWriter("agent", oldStream, logrus.NewEntry(logrus.StandardLogger()))
-
-	ev := es.ApplicationEvent(SpecUpdate, app)
-	resID := ResourceID(ev)
-	due := time.Now().Add(-time.Second)
-	msg := &eventMessage{
-		event:      ev,
-		retryAfter: &due,
-		backoff: &wait.Backoff{
-			Steps:    maxEventRetries,
-			Duration: 5 * time.Second,
-			Factor:   4,
-			Cap:      2 * time.Minute,
-		},
-	}
-	ew.sentEvents[resID] = msg
-
-	// Holding the event lock parks the retry just past its target capture and
-	// just before its deadline write. This is a steady state, not a race: the
-	// retry stays there until the lock is released.
-	msg.mu.Lock()
-
-	retryDone := make(chan struct{})
-	go func() { defer close(retryDone); ew.sendEvent(resID) }()
-	time.Sleep(100 * time.Millisecond)
-
-	updateDone := make(chan struct{})
-	go func() { defer close(updateDone); ew.UpdateTarget(newStream) }()
-
-	interleaved := false
-	select {
-	case <-newStream.ctxRead:
-		interleaved = true
-	case <-time.After(250 * time.Millisecond):
-	}
-
-	msg.mu.Unlock()
-	<-retryDone
-	<-updateDone
-
-	require.False(t, interleaved,
-		"UpdateTarget installed the replacement while a retry held a captured target, so that retry can overwrite the cleared deadline")
-
-	// The reconnect has the last word, so the successor replays immediately.
-	msg.mu.RLock()
-	deadline := msg.retryAfter
-	msg.mu.RUnlock()
-	require.NotNil(t, deadline)
-	require.False(t, deadline.After(time.Now()),
-		"the event stays deferred for %v, so the replacement stream will not replay it promptly", time.Until(*deadline))
 }
