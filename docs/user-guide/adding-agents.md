@@ -364,8 +364,8 @@ argocd-agentctl agent inspect <agent-name>
 **Update Agent Configuration**:
 ```bash
 argocd-agentctl agent reconfigure <agent-name> \
-  --resource-proxy-server <new-server-address> \
-  --reissue-client-cert
+  --resource-proxy-server 'https://<new-server-address>?agentName=<agent-name>' \
+  --reissue-token
 ```
 
 **Remove Agent**:

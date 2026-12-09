@@ -22,7 +22,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -108,12 +110,18 @@ func generateAgentClientCert(agentName string, clt *kube.KubernetesClient, valid
 
 // issueAgentResourceProxyToken reads the principal's JWT signing key and issues a
 // resource proxy bearer token identifying agentName.
-func issueAgentResourceProxyToken(ctx context.Context, clt *kube.KubernetesClient, agentName string) (string, error) {
-	jwtKey, err := tlsutil.JWTSigningKeyFromSecret(ctx, clt.Clientset, principalCfg.Namespace, config.SecretNameJWT)
-	if err != nil {
-		return "", fmt.Errorf("could not read JWT signing key: %w", err)
+func issueAgentResourceProxyToken(ctx context.Context, clt *kube.KubernetesClient, agentName, jwtKeyPath string) (string, error) {
+	var signingKey issuer.JwtIssuerOption
+	if jwtKeyPath != "" {
+		signingKey = issuer.WithRSAPrivateKeyFromFile(jwtKeyPath)
+	} else {
+		jwtKey, err := tlsutil.JWTSigningKeyFromSecret(ctx, clt.Clientset, principalCfg.Namespace, config.SecretNameJWT)
+		if err != nil {
+			return "", fmt.Errorf("could not read JWT signing key: %w", err)
+		}
+		signingKey = issuer.WithRSAPrivateKey(jwtKey)
 	}
-	iss, err := issuer.NewIssuer(issuer.PrincipalIssuerName, issuer.WithRSAPrivateKey(jwtKey))
+	iss, err := issuer.NewIssuer(issuer.PrincipalIssuerName, signingKey)
 	if err != nil {
 		return "", fmt.Errorf("could not create JWT issuer: %w", err)
 	}
@@ -124,72 +132,95 @@ func issueAgentResourceProxyToken(ctx context.Context, clt *kube.KubernetesClien
 	return token, nil
 }
 
-type tlsConfigFields map[string]json.RawMessage
+type clusterConfigField struct {
+	name  string
+	value json.RawMessage
+}
 
-func (fields *tlsConfigFields) UnmarshalJSON(data []byte) error {
-	// Match Argo CD's TLS struct, which ignores null and merges subsequent objects.
-	if bytes.Equal(data, []byte("null")) {
-		return nil
+// Argo CD decodes case-insensitive and repeated fields in document order.
+type clusterConfigFields []clusterConfigField
+
+func (fields *clusterConfigFields) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	start, err := dec.Token()
+	if err != nil {
+		return err
 	}
-	return json.Unmarshal(data, (*map[string]json.RawMessage)(fields))
+	if start == nil {
+		return nil // null leaves an existing TLS struct unchanged.
+	}
+	if start != json.Delim('{') {
+		return fmt.Errorf("expected a cluster config object")
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		field := clusterConfigField{name: key.(string)}
+		if err := dec.Decode(&field.value); err != nil {
+			return err
+		}
+		*fields = append(*fields, field)
+	}
+	return nil
+}
+
+func (fields *clusterConfigFields) replace(name string, value json.RawMessage) {
+	kept := slices.DeleteFunc(*fields, func(field clusterConfigField) bool {
+		return strings.EqualFold(field.name, name)
+	})
+	*fields = append(kept, clusterConfigField{name: name, value: value})
+}
+
+func (fields clusterConfigFields) withUpdates(updates map[string]any) (json.RawMessage, error) {
+	for name, value := range updates {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		fields.replace(name, raw)
+	}
+
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	for i, field := range fields {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		key, _ := json.Marshal(field.name)
+		buf.Write(key)
+		buf.WriteByte(':')
+		buf.Write(field.value)
+	}
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
 }
 
 // mergeClusterConfig updates the supplied fields while preserving the rest of the config JSON.
 func mergeClusterConfig(data []byte, updates, tlsUpdates map[string]any) (json.RawMessage, error) {
-	var config map[string]json.RawMessage
+	var fields clusterConfigFields
 	if len(data) != 0 {
-		if err := json.Unmarshal(data, &config); err != nil {
+		if err := json.Unmarshal(data, &fields); err != nil {
 			return nil, err
 		}
 	}
-	if config == nil {
-		config = make(map[string]json.RawMessage)
-	}
-	for key, value := range updates {
-		if err := setClusterConfigField(config, key, value); err != nil {
-			return nil, err
-		}
-	}
-	// If there are TLS updates, merge them into the config.
 	if len(tlsUpdates) != 0 {
-		stored := struct {
-			TLS tlsConfigFields `json:"tlsClientConfig"`
-		}{}
-		if len(data) != 0 {
-			if err := json.Unmarshal(data, &stored); err != nil {
-				return nil, err
+		var tlsFields clusterConfigFields
+		for _, field := range fields {
+			if strings.EqualFold(field.name, "tlsClientConfig") {
+				if err := json.Unmarshal(field.value, &tlsFields); err != nil {
+					return nil, err
+				}
 			}
 		}
-		if stored.TLS == nil {
-			stored.TLS = make(map[string]json.RawMessage)
-		}
-		for key, value := range tlsUpdates {
-			if err := setClusterConfigField(stored.TLS, key, value); err != nil {
-				return nil, err
-			}
-		}
-		if err := setClusterConfigField(config, "tlsClientConfig", stored.TLS); err != nil {
+		tls, err := tlsFields.withUpdates(tlsUpdates)
+		if err != nil {
 			return nil, err
 		}
+		fields.replace("tlsClientConfig", tls)
 	}
-	return json.Marshal(config)
-}
-
-func setClusterConfigField(config map[string]json.RawMessage, key string, value any) error {
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-
-	// Remove any existing fields with the same name. This is needed to avoid
-	// overwriting existing fields with the same name when merging the config.
-	for existingKey := range config {
-		if existingKey != key && strings.EqualFold(existingKey, key) {
-			delete(config, existingKey)
-		}
-	}
-	config[key] = encoded
-	return nil
+	return fields.withUpdates(updates)
 }
 
 // parseSecretRef parses a secret reference in the format "namespace/name" or "name".
@@ -277,6 +308,7 @@ func NewAgentCreateCommand() *cobra.Command {
 		addLabels     []string
 		tlsFromSecret string
 		caFromSecret  string
+		jwtKeyPath    string
 	)
 	command := &cobra.Command{
 		Short: "Create a new agent configuration",
@@ -335,7 +367,7 @@ func NewAgentCreateCommand() *cobra.Command {
 				cmdutil.Fatal("%v", err)
 			}
 
-			bearerToken, err := issueAgentResourceProxyToken(ctx, clt, agentName)
+			bearerToken, err := issueAgentResourceProxyToken(ctx, clt, agentName, jwtKeyPath)
 			if err != nil {
 				cmdutil.Fatal("%v", err)
 			}
@@ -382,6 +414,7 @@ func NewAgentCreateCommand() *cobra.Command {
 	command.Flags().StringSliceVarP(&addLabels, "label", "l", []string{}, "Additional labels for the agent")
 	command.Flags().StringVar(&tlsFromSecret, "tls-from-secret", "", "Name of an existing secret containing TLS certificate and key (keys: tls.crt, tls.key). Format: [namespace/]name")
 	command.Flags().StringVar(&caFromSecret, "ca-from-secret", "", "Name of an existing secret containing CA certificate (key: ca.crt). Format: [namespace/]name")
+	command.Flags().StringVar(&jwtKeyPath, "jwt-key", "", "Path to the principal's PEM-encoded PKCS#8 RSA signing key (defaults to the "+config.SecretNameJWT+" Secret)")
 	return command
 }
 
@@ -543,6 +576,7 @@ func NewAgentReconfigureCommand() *cobra.Command {
 		rpPassword        string
 		reissueClientCert bool
 		reissueToken      bool
+		jwtKeyPath        string
 		days              int
 		keyAlgorithm      string
 		keySize           int
@@ -550,7 +584,7 @@ func NewAgentReconfigureCommand() *cobra.Command {
 	command := &cobra.Command{
 		Short: "Reconfigures an agent's properties",
 		Use:   "reconfigure <agent-name>",
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 1 {
 				_ = cmd.Help()
 				cmdutil.Fatal("Not enough arguments given")
@@ -578,6 +612,18 @@ func NewAgentReconfigureCommand() *cobra.Command {
 
 			rejectUnusedKeyGenFlags(cmd, reissueClientCert, "are only used with --reissue-client-cert")
 
+			if cmd.Flags().Changed("jwt-key") && !reissueToken {
+				return fmt.Errorf("--jwt-key requires --reissue-token")
+			}
+			if cluster.Config.BearerToken != "" && (cmd.Flags().Changed("resource-proxy-username") || cmd.Flags().Changed("resource-proxy-password")) {
+				return fmt.Errorf("--resource-proxy-username and --resource-proxy-password are incompatible with bearer-token authentication")
+			}
+			if rpServerAddr != "" && cluster.Config.BearerToken != "" {
+				u, err := url.Parse(rpServerAddr)
+				if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+					return fmt.Errorf("--resource-proxy-server must be an HTTPS URL with a host when the agent uses a bearer token")
+				}
+			}
 			serverChanged := rpServerAddr != "" && rpServerAddr != cluster.Server
 			configUpdates := make(map[string]any)
 			var tlsUpdates map[string]any
@@ -605,9 +651,9 @@ func NewAgentReconfigureCommand() *cobra.Command {
 				}
 			}
 			if reissueToken {
-				token, err := issueAgentResourceProxyToken(ctx, clt, agentName)
+				token, err := issueAgentResourceProxyToken(ctx, clt, agentName, jwtKeyPath)
 				if err != nil {
-					cmdutil.Fatal("%v", err)
+					return err
 				}
 				configUpdates["bearerToken"] = token
 			}
@@ -632,14 +678,16 @@ func NewAgentReconfigureCommand() *cobra.Command {
 				}
 				cmd.Println("Cluster configuration saved")
 			}
+			return nil
 		},
 	}
 
-	command.Flags().StringVar(&rpServerAddr, "resource-proxy-server", "", "Address of principal's resource-proxy")
+	command.Flags().StringVar(&rpServerAddr, "resource-proxy-server", "", "Address of principal's resource-proxy (HTTPS URL required for bearer-token agents)")
 	command.Flags().StringVar(&rpUsername, "resource-proxy-username", "", "The username for the resource-proxy")
 	command.Flags().StringVar(&rpPassword, "resource-proxy-password", "", "The password for the resource-proxy")
 	command.Flags().BoolVar(&reissueClientCert, "reissue-client-cert", false, "Reissue the agent's client cert")
 	command.Flags().BoolVar(&reissueToken, "reissue-token", false, "Reissue the agent's resource proxy bearer token")
+	command.Flags().StringVar(&jwtKeyPath, "jwt-key", "", "Path to the principal's PEM-encoded PKCS#8 RSA signing key for --reissue-token (defaults to the "+config.SecretNameJWT+" Secret)")
 	command.Flags().IntVar(&days, "days", tlsutil.DefaultLeafCertValidityDays, "Number of days the client certificate is valid for (only used with --reissue-client-cert)")
 	addKeyGenFlags(command, &keyAlgorithm, &keySize, "only used with --reissue-client-cert")
 	return command
