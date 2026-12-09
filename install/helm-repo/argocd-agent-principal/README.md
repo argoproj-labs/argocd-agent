@@ -1,6 +1,6 @@
 # argocd-agent-principal
 
-![Version: 0.3.8](https://img.shields.io/badge/Version-0.3.8-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v0.10.0](https://img.shields.io/badge/AppVersion-v0.10.0-informational?style=flat-square)
+![Version: 0.3.9](https://img.shields.io/badge/Version-0.3.9-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v0.10.0](https://img.shields.io/badge/AppVersion-v0.10.0-informational?style=flat-square)
 
 Argo CD Agent Principal component for multi-cluster application management
 
@@ -26,6 +26,7 @@ Kubernetes: `>=1.24.0-0`
 |-----|------|---------|-------------|
 | affinity | object | `{}` | Affinity rules for the principal Pod. |
 | configMapData | object | `{}` | Arbitrary extra keys/values merged into the params ConfigMap. Use this to set parameters not exposed by the chart without forking. |
+| deploymentAnnotations | object | `{}` | Additional annotations to add to the principal Deployment metadata (e.g. Stakater Reloader trigger annotations, which are read from workload metadata only). |
 | dnsConfig | object | `{}` | DNS config for the Pod. Only honored when `dnsPolicy` is "None". |
 | dnsPolicy | string | `""` | DNS policy for the Pod (e.g. ClusterFirst, None). Empty leaves the default. |
 | fullnameOverride | string | `""` | Override the fully-qualified resource name. |
