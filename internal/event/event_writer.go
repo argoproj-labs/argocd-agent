@@ -310,7 +310,15 @@ func (ew *EventWriter) sendEvent(resID string) {
 
 // retrySentEvent handles retrying an event that was already sent but not yet acknowledged
 func (ew *EventWriter) retrySentEvent(resID string, sentMsg *eventMessage) {
-	ew.mu.RLock()
+	// ew.mu is deliberately held from the target capture through the backoff
+	// update below, not just around the map reads. UpdateTarget installs the
+	// new target and clears every retryAfter under the same lock, so releasing
+	// in between would let a retry aimed at a replaced stream push out the
+	// deadline the replacement just cleared, and the event would then be
+	// skipped on the new stream until that deadline expired.
+	//
+	// Lock order is ew.mu before eventMessage.mu, never the reverse.
+	ew.mu.Lock()
 	logCtx := ew.log.WithFields(logrus.Fields{
 		"method":      "retrySentEvent",
 		"resource_id": resID,
@@ -320,10 +328,10 @@ func (ew *EventWriter) retrySentEvent(resID string, sentMsg *eventMessage) {
 	currentSent, stillExists := ew.sentEvents[resID]
 	// Create thread local copy of target under lock to avoid a data race with UpdateTarget.
 	target := ew.target
-	ew.mu.RUnlock()
 
 	// If event was ACK'd between check and use, skip retry
 	if !stillExists || currentSent != sentMsg {
+		ew.mu.Unlock()
 		return
 	}
 
@@ -332,6 +340,7 @@ func (ew *EventWriter) retrySentEvent(resID string, sentMsg *eventMessage) {
 	// Check if it's time to retry
 	if sentMsg.retryAfter != nil && sentMsg.retryAfter.After(time.Now()) {
 		sentMsg.mu.Unlock()
+		ew.mu.Unlock()
 		return
 	}
 
@@ -350,7 +359,6 @@ func (ew *EventWriter) retrySentEvent(resID string, sentMsg *eventMessage) {
 		sentMsg.mu.Unlock()
 
 		// Remove from sentEvents to unblock the queue
-		ew.mu.Lock()
 		onDiscard := ew.onDiscard
 		delete(ew.sentEvents, resID)
 		ew.mu.Unlock()
@@ -369,6 +377,8 @@ func (ew *EventWriter) retrySentEvent(resID string, sentMsg *eventMessage) {
 	sentMsg.retryCount++
 	retryAfter := time.Now().Add(sentMsg.backoff.Step())
 	sentMsg.retryAfter = &retryAfter
+
+	ew.mu.Unlock()
 
 	// Resend the event
 	pev, err := format.ToProto(sentMsg.event)

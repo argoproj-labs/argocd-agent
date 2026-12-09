@@ -30,11 +30,13 @@ import (
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/argoproj-labs/argocd-agent/principal/apis/eventstream/mock"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
+	cloudevents "github.com/cloudevents/sdk-go/v2"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/workqueue"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -768,4 +770,109 @@ func TestSubscribe_EventWriterTargetFollowsTheActiveClient(t *testing.T) {
 
 	releaseSecond()
 	waitClosed(t, secondReturned, "the active Subscribe returning")
+}
+
+// sendFuncFixture wires up the pieces sendFunc needs: a send queue, an event
+// writer targeting st, and a client for agentName in the given mode.
+func sendFuncFixture(t *testing.T, agentName, mode string) (*Server, *client, *mock.MockEventServer, *event.EventWriter) {
+	t.Helper()
+
+	qs := queue.NewSendRecvQueues()
+	require.NoError(t, qs.Create(agentName))
+	s := NewServer(qs, event.NewEventWritersMap(), testMetrics, &fakeStatusUpdater{})
+
+	st := &mock.MockEventServer{AgentName: agentName, AgentMode: mode}
+	c, err := s.newClientConnection(st.Context(), 0)
+	require.NoError(t, err)
+	t.Cleanup(c.cancelFn)
+
+	ew := event.NewEventWriter(agentName, st, logrus.NewEntry(logrus.StandardLogger()))
+	s.eventWriters.Add(agentName, ew)
+
+	return s, c, st, ew
+}
+
+func newAppEvent(name string) *cloudevents.Event {
+	return event.NewEventSource("test").ApplicationEvent(
+		event.Create,
+		&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: name, Namespace: "ns"}},
+	)
+}
+
+// assertQueueClaimReleased fails unless the queue claim taken by Get has been
+// released with Done. A workqueue swallows Add for an item it still considers
+// in-flight, so re-adding the very same item only reaches the queue once the
+// original claim is complete.
+func assertQueueClaimReleased(t *testing.T, q workqueue.TypedRateLimitingInterface[*cloudevents.Event], ev *cloudevents.Event) {
+	t.Helper()
+	require.Equal(t, 0, q.Len(), "precondition: the queue should be drained")
+	q.Add(ev)
+	assert.Equal(t, 1, q.Len(),
+		"the event's queue claim was never released, so the queue will not hand it out again")
+}
+
+func TestSendFunc_CancelAfterDequeueStillDeliversTheEvent(t *testing.T) {
+	s, c, st, ew := sendFuncFixture(t, "agent-cancel", string(types.AgentModeManaged))
+
+	ev := newAppEvent("app-cancel")
+	q := s.queues.SendQ("agent-cancel")
+	q.Add(ev)
+
+	// Cancel the client connection. sendFunc should still deliver the event to the event writer.
+	c.cancelFn()
+
+	require.NoError(t, s.sendFunc(c, st))
+
+	assert.NotNil(t, ew.Get(event.ResourceID(ev)),
+		"the claimed event was lost instead of being handed to the event writer")
+	assertQueueClaimReleased(t, q, ev)
+}
+
+// Discarding an event is still a completed claim: the queue has to be told,
+// or that resource goes silent for the rest of the queue's life.
+func TestSendFunc_DiscardedEventReleasesItsQueueClaim(t *testing.T) {
+	s, c, st, ew := sendFuncFixture(t, "agent-discard", string(types.AgentModeAutonomous))
+
+	// Only Update events are valid for an autonomous agent, so a Create is
+	// discarded rather than forwarded.
+	ev := newAppEvent("app-discard")
+	q := s.queues.SendQ("agent-discard")
+	q.Add(ev)
+
+	require.NoError(t, s.sendFunc(c, st))
+
+	assert.Nil(t, ew.Get(event.ResourceID(ev)),
+		"an event discarded for an autonomous agent must not reach the event writer")
+	assertQueueClaimReleased(t, q, ev)
+}
+
+// A client that has been replaced must not report the agent as connected. Its
+// Subscribe goroutine can still be sitting in front of the status write when the
+// replacement takes over, and SetAgentConnectionStatus overwrites unconditionally,
+// so an unguarded write would leave a Successful that outlives the connection it
+// describes.
+func TestSetConnectionStatus_ReplacedClientDoesNotReportConnected(t *testing.T) {
+	statusUpdater := &fakeStatusUpdater{}
+	qs := queue.NewSendRecvQueues()
+	require.NoError(t, qs.Create("agent-r"))
+	s := NewServer(qs, event.NewEventWritersMap(), testMetrics, statusUpdater)
+
+	replaced := &client{agentName: "agent-r", logCtx: logrus.NewEntry(logrus.StandardLogger())}
+	replacement := &client{agentName: "agent-r", logCtx: logrus.NewEntry(logrus.StandardLogger())}
+
+	// The replacement owns the agent, as it would after preempting its predecessor.
+	s.activeClientsMu.Lock()
+	s.activeClients["agent-r"] = replacement
+	s.activeClientsMu.Unlock()
+
+	// The replacement reported Failed on its way out.
+	s.setConnectionStatus(replacement, v1alpha1.ConnectionStatusFailed, time.Now())
+
+	// The predecessor now reaches its own status write, late.
+	s.setConnectionStatus(replaced, v1alpha1.ConnectionStatusSuccessful, time.Now())
+
+	assert.Equal(t,
+		[]v1alpha1.ConnectionStatus{v1alpha1.ConnectionStatusFailed},
+		statusUpdater.statusesFor("agent-r"),
+		"a replaced client reported the agent as connected after its replacement reported Failed")
 }
