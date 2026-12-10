@@ -142,6 +142,27 @@ func (c *ArgoRestClient) Sync(app *v1alpha1.Application) error {
 	return nil
 }
 
+// ClusterAnnotations returns the cluster Secret annotations visible through the Argo CD API.
+func (c *ArgoRestClient) ClusterAnnotations(name string) (map[string]string, error) {
+	u := c.url("id.type", "name")
+	u.Path = "/api/v1/clusters/" + name
+	resp, err := c.Do(&http.Request{Method: http.MethodGet, URL: u, Header: make(http.Header)})
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("get cluster %s: HTTP %d", name, resp.StatusCode)
+	}
+	var cluster struct {
+		Annotations map[string]string `json:"annotations"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&cluster); err != nil {
+		return nil, err
+	}
+	return cluster.Annotations, nil
+}
+
 // GetResource requests a resource managed through an Application from Argo CD
 func (c *ArgoRestClient) GetResource(app *v1alpha1.Application, group, version, kind, namespace, name string, t *testing.T) (string, error) {
 	reqURL := c.url(
@@ -163,6 +184,12 @@ func (c *ArgoRestClient) GetResource(app *v1alpha1.Application, group, version, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		var apiError struct {
+			Message string `json:"message"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&apiError); err == nil && apiError.Message != "" {
+			return "", fmt.Errorf("get resource: HTTP %d: %s", resp.StatusCode, apiError.Message)
+		}
 		return "", fmt.Errorf("expected HTTP 200, got %d", resp.StatusCode)
 	}
 	type manifestResponse struct {

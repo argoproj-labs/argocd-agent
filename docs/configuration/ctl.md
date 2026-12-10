@@ -97,7 +97,25 @@ Inspect and manage agent configuration
 
 `create` - Create a new agent configuration
 
-  - `--days`: Client certificate validity in days when generating from PKI (default: 180). Ignored when using `--tls-from-secret` / `--ca-from-secret`. Must not exceed the signing CA's remaining validity.
+New cluster Secrets configure Argo CD to use a shared TLS client certificate and a per-agent JWT for resource-proxy access.
+
+Generating a separate TLS client certificate for each agent's resource-proxy access is **deprecated**. For existing cluster Secrets that use this method, the resource proxy still identifies the agent by the certificate's common name.
+
+By default, the CLI reads the signing key from the `argocd-agent-jwt` Secret in the principal namespace. To sign locally, pass `--jwt-key /path/to/jwt.key` with the running principal's PEM-encoded PKCS#8 RSA private key.
+
+By default, `agent create` reads the shared client certificate and key from `argocd-agent-shared-client-tls` in the principal namespace. If that Secret has no `ca.crt`, the CLI reads `tls.crt` from `argocd-agent-ca`. To use other Secrets, pass `--tls-from-secret` and `--ca-from-secret` together. The TLS Secret must contain `tls.crt` and `tls.key`, and the CA Secret must contain `ca.crt`. References accept `name` or `namespace/name`. Both flags can point to the same Secret if it contains all three keys.
+
+Run `pki issue shared-client` once if the default shared client Secret is missing.
+
+```bash
+argocd-agentctl pki issue shared-client \
+  --principal-context "$PRINCIPAL_CONTEXT" --principal-namespace "$PRINCIPAL_NAMESPACE"
+
+argocd-agentctl agent create my-agent \
+  --principal-context "$PRINCIPAL_CONTEXT" --principal-namespace "$PRINCIPAL_NAMESPACE"
+```
+
+Set `--resource-proxy-server` if your proxy uses a different address from the default `argocd-agent-resource-proxy:9090`. The proxy address must match a SAN in the proxy's server certificate.
 
 `inspect` - Inspect agent configuration
 
@@ -108,6 +126,7 @@ Inspect and manage agent configuration
 `reconfigure` - Reconfigures an agent's properties
 
   - `--days`: Client certificate validity in days when using `--reissue-client-cert` (default: 180). Must not exceed the signing CA's remaining validity.
+  - `--reissue-token` replaces an existing resource proxy bearer token. It reads the signing key from the `argocd-agent-jwt` Secret by default and accepts the same `--jwt-key` option as `agent create`. The previous token remains valid while the principal accepts its signing key.
 
 ## `check-config` Command
 

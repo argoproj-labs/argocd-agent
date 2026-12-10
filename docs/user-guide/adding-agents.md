@@ -68,6 +68,11 @@ argocd-agentctl jwt create-key \
   --principal-context <control-plane-context> \
   --principal-namespace argocd \
   --upsert
+
+# Issue a shared resource proxy client certificate
+argocd-agentctl pki issue shared-client \
+  --principal-context <control-plane-context> \
+  --principal-namespace argocd
 ```
 
 !!! important
@@ -92,7 +97,7 @@ The resource proxy service's name is usually `argocd-agent-resource-proxy`.
 ### What This Command Does
 
 1. **Creates Cluster Secret**: Stores agent configuration as an Argo CD cluster secret
-2. **Generates Client Certificate**: Creates mTLS certificate for Argo CD to authenticate to the resource proxy
+2. **Configures resource proxy credentials** by copying the shared client certificate and issuing a JWT that identifies the agent
 3. **Validates Agent Name**: Ensures the agent name meets requirements
 4. **Prevents Duplicates**: Checks that the agent doesn't already exist
 
@@ -359,8 +364,8 @@ argocd-agentctl agent inspect <agent-name>
 **Update Agent Configuration**:
 ```bash
 argocd-agentctl agent reconfigure <agent-name> \
-  --resource-proxy-server <new-server-address> \
-  --reissue-client-cert
+  --resource-proxy-server 'https://<new-server-address>?agentName=<agent-name>' \
+  --reissue-token
 ```
 
 **Remove Agent**:

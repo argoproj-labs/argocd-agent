@@ -16,18 +16,34 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 
+	"github.com/argoproj-labs/argocd-agent/internal/config"
+	"github.com/argoproj-labs/argocd-agent/internal/issuer"
 	"github.com/argoproj-labs/argocd-agent/internal/kube"
 	"github.com/argoproj-labs/argocd-agent/test/testutil"
 	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
+	"github.com/argoproj/argo-cd/v3/util/db"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	kubefake "k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/clientcmd"
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
 func Test_serverURL(t *testing.T) {
@@ -341,6 +357,272 @@ func Test_parseSecretRef(t *testing.T) {
 	}
 }
 
+func Test_issueAgentResourceProxyToken(t *testing.T) {
+	originalNamespace := principalCfg.Namespace
+	defer func() {
+		principalCfg.Namespace = originalNamespace
+	}()
+	principalCfg.Namespace = "argocd"
+
+	newJWTSecret := func(t *testing.T) *v1.Secret {
+		t.Helper()
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
+		keyBytes, err := x509.MarshalPKCS8PrivateKey(key)
+		require.NoError(t, err)
+		keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyBytes})
+		return &v1.Secret{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      config.SecretNameJWT,
+				Namespace: "argocd",
+			},
+			Data: map[string][]byte{"jwt.key": keyPEM},
+		}
+	}
+
+	t.Run("Issues a resource proxy token for the agent", func(t *testing.T) {
+		jwtSecret := newJWTSecret(t)
+		clientset := kubefake.NewSimpleClientset(jwtSecret)
+		clt := &kube.KubernetesClient{Clientset: clientset}
+
+		token, err := issueAgentResourceProxyToken(context.TODO(), clt, "test-agent", "")
+		require.NoError(t, err)
+		require.NotEmpty(t, token)
+
+		iss, err := issuer.NewIssuer(issuer.PrincipalIssuerName, issuer.WithRSAPrivateKey(mustParsePKCS8(t, jwtSecret.Data["jwt.key"])))
+		require.NoError(t, err)
+		claims, err := iss.ValidateResourceProxyToken(token)
+		require.NoError(t, err)
+		subject, err := claims.GetSubject()
+		require.NoError(t, err)
+		assert.Equal(t, "test-agent", subject)
+	})
+
+	t.Run("JWT secret not found", func(t *testing.T) {
+		clientset := kubefake.NewSimpleClientset()
+		clt := &kube.KubernetesClient{Clientset: clientset}
+
+		_, err := issueAgentResourceProxyToken(context.TODO(), clt, "test-agent", "")
+		require.Error(t, err)
+	})
+}
+
+func mustParsePKCS8(t *testing.T, keyPEM []byte) any {
+	t.Helper()
+	block, _ := pem.Decode(keyPEM)
+	require.NotNil(t, block)
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	require.NoError(t, err)
+	return key
+}
+
+func Test_mergeClusterConfig_CredentialAliases(t *testing.T) {
+	data := []byte(`{
+		"bearerToken":"old-token",
+		"bearertoken":"stale-token",
+		"tlsClientConfig":{"certData":"b2xk","serverName":"proxy.example"},
+		"tlsclientconfig":{"certdata":"c3RhbGU=","keydata":"b2xk","cadata":"b2xk","tlsExtension":true},
+		"extension":{"enabled":true}
+	}`)
+	merged, err := mergeClusterConfig(data, map[string]any{"bearerToken": "new-token"}, map[string]any{
+		"certData": []byte("new-cert"),
+		"keyData":  []byte("new-key"),
+		"caData":   []byte("new-ca"),
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"bearerToken":"new-token",
+		"tlsClientConfig":{
+			"certData":"bmV3LWNlcnQ=","keyData":"bmV3LWtleQ==","caData":"bmV3LWNh",
+			"serverName":"proxy.example","tlsExtension":true
+		},
+		"extension":{"enabled":true}
+	}`, string(merged))
+
+	cluster, err := db.SecretToCluster(&v1.Secret{Data: map[string][]byte{"config": merged}})
+	require.NoError(t, err)
+	assert.Equal(t, "new-token", cluster.Config.BearerToken)
+	assert.Equal(t, []byte("new-cert"), cluster.Config.CertData)
+	assert.Equal(t, []byte("new-key"), cluster.Config.KeyData)
+	assert.Equal(t, []byte("new-ca"), cluster.Config.CAData)
+	assert.Equal(t, "proxy.example", cluster.Config.ServerName)
+}
+
+func Test_mergeClusterConfig_TokenOnlyPreservesEffectiveTLS(t *testing.T) {
+	secret := &v1.Secret{Data: map[string][]byte{"config": []byte(`{
+		"bearerToken":"old-token",
+		"tlsclientconfig":{"serverName":"earlier.example","caData":"Y2E="},
+		"tlsClientConfig":{"serverName":"current.example"}
+	}`)}}
+	before, err := db.SecretToCluster(secret)
+	require.NoError(t, err)
+	require.Equal(t, "current.example", before.Config.ServerName)
+	require.Equal(t, "old-token", before.Config.BearerToken)
+
+	secret.Data["config"], err = mergeClusterConfig(secret.Data["config"], map[string]any{"bearerToken": "new-token"}, nil)
+	require.NoError(t, err)
+	after, err := db.SecretToCluster(secret)
+	require.NoError(t, err)
+	assert.Equal(t, "new-token", after.Config.BearerToken)
+	assert.Equal(t, before.Config.TLSClientConfig, after.Config.TLSClientConfig)
+}
+
+func Test_mergeClusterConfig_NullTLSAlias(t *testing.T) {
+	data := []byte(`{"tlsClientConfig":{"serverName":"proxy.example","tlsExtension":true},"tlsclientconfig":null}`)
+	merged, err := mergeClusterConfig(data, nil, map[string]any{"certData": []byte("new-cert")})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"tlsClientConfig":{"serverName":"proxy.example","tlsExtension":true,"certData":"bmV3LWNlcnQ="}}`, string(merged))
+}
+
+type agentReconfigureTestCase struct {
+	name          string
+	serverAddress string
+	reissueToken  bool
+	jwtKeyPath    string
+	flags         []string
+	wantError     string
+}
+
+func Test_AgentReconfigure(t *testing.T) {
+	const httpsError = "--resource-proxy-server must be an HTTPS URL"
+	const basicAuthError = "--resource-proxy-username and --resource-proxy-password are incompatible with bearer-token authentication"
+	for _, tc := range []agentReconfigureTestCase{
+		{name: "Reissue token", reissueToken: true},
+		{name: "Reissue token with local key", reissueToken: true, jwtKeyPath: "testdata/001_test_key.pem"},
+		{name: "Missing local key", reissueToken: true, jwtKeyPath: filepath.Join(t.TempDir(), "missing.pem"), wantError: "could not read RSA private key"},
+		{name: "Local key requires token reissue", jwtKeyPath: "testdata/001_test_key.pem", wantError: "--jwt-key requires --reissue-token"},
+		{name: "Reissue token with HTTPS address", serverAddress: "https://new-proxy:9090?agentName=test-agent", reissueToken: true},
+		{name: "Keep existing token with HTTPS address", serverAddress: "https://new-proxy:9090?agentName=test-agent"},
+		{name: "Reject HTTP with existing token", serverAddress: "http://new-proxy:9090", wantError: httpsError},
+		{name: "Reject HTTP with token reissue", serverAddress: "http://new-proxy:9090", reissueToken: true, wantError: httpsError},
+		{name: "Reject HTTPS without host", serverAddress: "https:///proxy", wantError: httpsError},
+		{name: "Reject username with existing token", flags: []string{"--resource-proxy-username", "test-user"}, wantError: basicAuthError},
+		{name: "Reject password with token reissue", flags: []string{"--resource-proxy-password", "test-password"}, reissueToken: true, wantError: basicAuthError},
+		{name: "Reject explicitly empty username", flags: []string{"--resource-proxy-username="}, wantError: basicAuthError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testAgentReconfigure(t, tc)
+		})
+	}
+}
+
+func testAgentReconfigure(t *testing.T, tc agentReconfigureTestCase) {
+	t.Helper()
+	useConfigPath(t)
+	principalCfg.Namespace = "argocd"
+	const agentName = "test-agent"
+	const secretPath = "/api/v1/namespaces/argocd/secrets/"
+	const originalServer = "https://old-proxy:9090?agentName=test-agent"
+	args := append([]string{agentName}, tc.flags...)
+	if tc.reissueToken {
+		args = append(args, "--reissue-token")
+	}
+	if tc.jwtKeyPath != "" {
+		args = append(args, "--jwt-key", tc.jwtKeyPath)
+	}
+	expectedServer := originalServer
+	if tc.serverAddress != "" {
+		args = append(args, "--resource-proxy-server", tc.serverAddress)
+		expectedServer = tc.serverAddress
+	}
+	secretType := metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"}
+	keyPEM := testutil.MustReadFile("testdata/001_test_key.pem")
+	jwtSecret := &v1.Secret{
+		TypeMeta:   secretType,
+		ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameJWT, Namespace: "argocd"},
+		Data:       map[string][]byte{"jwt.key": keyPEM},
+	}
+	clusterSecret := &v1.Secret{
+		TypeMeta: secretType,
+		ObjectMeta: metav1.ObjectMeta{
+			Name: clusterSecretName(agentName), Namespace: "argocd", ResourceVersion: "7",
+			Labels: map[string]string{"example.com/team": "test"},
+		},
+		Data: map[string][]byte{
+			"server": []byte(originalServer),
+			"config": []byte(`{"bearerToken":"old-token","tlsClientConfig":{"certData":"Y2VydA=="},"extension":{"enabled":true}}`),
+			"extra":  []byte("keep me"),
+		},
+	}
+	iss, err := issuer.NewIssuer(issuer.PrincipalIssuerName, issuer.WithRSAPrivateKey(mustParsePKCS8(t, keyPEM)))
+	require.NoError(t, err)
+	var clusterReads atomic.Int32
+	var clusterUpdated atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		encoder := json.NewEncoder(w)
+		switch r.Method + " " + r.URL.Path {
+		case "GET " + secretPath + "cluster-" + agentName:
+			clusterReads.Add(1)
+			assert.NoError(t, encoder.Encode(clusterSecret))
+		case "GET " + secretPath + config.SecretNameJWT:
+			assert.Empty(t, tc.jwtKeyPath, "local signing must skip the principal JWT Secret")
+			assert.Empty(t, tc.wantError, "invalid flags should be rejected before issuing a token")
+			assert.NoError(t, encoder.Encode(jwtSecret))
+		case "PUT " + secretPath + "cluster-" + agentName:
+			data, err := io.ReadAll(r.Body)
+			if !assert.NoError(t, err) {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			updated := &v1.Secret{}
+			_, _, err = scheme.Codecs.UniversalDeserializer().Decode(data, nil, updated)
+			if !assert.NoError(t, err) {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			assert.Equal(t, clusterSecret.ObjectMeta, updated.ObjectMeta)
+			assert.Equal(t, clusterSecret.Data["extra"], updated.Data["extra"])
+			assert.Equal(t, expectedServer, string(updated.Data["server"]))
+			var config map[string]json.RawMessage
+			assert.NoError(t, json.Unmarshal(updated.Data["config"], &config))
+			var token string
+			assert.NoError(t, json.Unmarshal(config["bearerToken"], &token))
+			if tc.reissueToken {
+				claims, err := iss.ValidateResourceProxyToken(token)
+				if assert.NoError(t, err) {
+					subject, err := claims.GetSubject()
+					assert.NoError(t, err)
+					assert.Equal(t, agentName, subject)
+				}
+			} else {
+				assert.Equal(t, "old-token", token)
+			}
+			delete(config, "bearerToken")
+			remaining, err := json.Marshal(config)
+			assert.NoError(t, err)
+			assert.JSONEq(t, `{"tlsClientConfig":{"certData":"Y2VydA=="},"extension":{"enabled":true}}`, string(remaining))
+			clusterUpdated.Store(true)
+			assert.NoError(t, encoder.Encode(updated))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	cfg := clientcmdapi.NewConfig()
+	cfg.Clusters["test"] = &clientcmdapi.Cluster{Server: server.URL}
+	cfg.Contexts["test"] = &clientcmdapi.Context{Cluster: "test"}
+	cfg.CurrentContext = "test"
+	path := filepath.Join(t.TempDir(), "kubeconfig")
+	require.NoError(t, clientcmd.WriteToFile(*cfg, path))
+	t.Setenv("KUBECONFIG", path)
+
+	command := NewAgentReconfigureCommand()
+	command.SetOut(io.Discard)
+	command.SetArgs(args)
+	err = command.Execute()
+	assert.EqualValues(t, 1, clusterReads.Load())
+	if tc.wantError != "" {
+		require.ErrorContains(t, err, tc.wantError)
+		assert.False(t, clusterUpdated.Load())
+		return
+	}
+	require.NoError(t, err)
+	assert.True(t, clusterUpdated.Load())
+}
+
 func Test_readTLSFromExistingSecrets(t *testing.T) {
 	// Load test certificate data
 	certPem := testutil.MustReadFile("testdata/001_test_cert.pem")
@@ -352,6 +634,27 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 		principalCfg.Namespace = originalNamespace
 	}()
 	principalCfg.Namespace = "argocd"
+
+	t.Run("Default shared TLS secret uses the principal CA", func(t *testing.T) {
+		tlsSecret := &v1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameSharedClientCert, Namespace: "argocd"},
+			Data: map[string][]byte{
+				"tls.crt": certPem,
+				"tls.key": keyPem,
+			},
+		}
+		caSecret := &v1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNamePrincipalCA, Namespace: "argocd"},
+			Data:       map[string][]byte{"tls.crt": certPem},
+		}
+		clt := &kube.KubernetesClient{Clientset: kubefake.NewSimpleClientset(tlsSecret, caSecret)}
+
+		clientCert, clientKey, caData, err := readTLSFromExistingSecrets(context.Background(), clt, "", "")
+		require.NoError(t, err)
+		assert.Equal(t, string(certPem), clientCert)
+		assert.Equal(t, string(keyPem), clientKey)
+		assert.Equal(t, string(certPem), caData)
+	})
 
 	t.Run("Valid TLS and CA secrets in default namespace", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
