@@ -806,7 +806,8 @@ func (h *HAComponents) handleReplicatedEvent(ev *replication.ReplicatedEvent) er
 		switch evType {
 		case event.Create, event.SpecUpdate, event.TerminateOperation:
 			h.remapAppSetOwnerRefs(ctx, app)
-			if _, err := server.appManager.Upsert(ctx, app); err != nil {
+			merge := h.mergeInboundAnnotations(ev.Direction, app)
+			if _, err := server.appManager.Upsert(ctx, app, merge); err != nil {
 				h.recordResourceError("Application", "upsert")
 				log().WithField("app", app.QualifiedName()).WithError(err).Warn("HA: failed to upsert application from replicated event")
 			}
@@ -1195,6 +1196,37 @@ func (h *HAComponents) recordResourceError(kind, operation string) {
 		return
 	}
 	h.Controller.Metrics().RecordResourceOperationError(kind, operation)
+}
+
+// mergeInboundAnnotations keeps the annotations only the principal holds.
+//
+// An inbound event comes from an autonomous agent, so its annotation map has
+// been through that agent's outbound filter and is partial. Outbound events
+// carry the principal's own Application unfiltered and are authoritative, so
+// those are written as they arrive and a deletion still lands.
+//
+// It returns the merge for Upsert to run against the replica's current copy,
+// or nil when the event is authoritative and needs none. The merge is handed
+// over rather than performed here so that it reads the object inside the
+// update retry: computing it from an earlier read would restore a value
+// another writer has since deleted, and every retry would reuse that result.
+func (h *HAComponents) mergeInboundAnnotations(direction replication.Direction, app *v1alpha1.Application) func(existing, incoming *v1alpha1.Application) {
+	if direction != replication.DirectionInbound {
+		return nil
+	}
+	// Both steps are bound to the one allow list pinned here, so a reload
+	// cannot leave them disagreeing over a key. See the method.
+	filter, merge := h.stateProvider.server.appManager.PinnedAutonomousAnnotations()
+
+	// The forwarded event carries the agent's payload as it was sent. An agent
+	// running an older version does not filter its outbound annotations, so
+	// keys that must never be established here can still be on it. The
+	// principal drops those from its own copy at the event boundary, and the
+	// replica has to end up with the same set or a failover would expose them.
+	// This applies to the create path too, where there is nothing to merge.
+	filter(app)
+
+	return merge
 }
 
 // remapAppSetOwnerRefs updates ownerReference UIDs for ApplicationSet owners

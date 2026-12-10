@@ -326,6 +326,21 @@ Port the pprof server will listen on, bound to localhost. The listener always st
 
 Whether the pprof endpoints answer requests; they return `403` while disabled. See [Operations: Profiling](../../operations/profiling.md).
 
+### Application Annotations Allow List
+
+| | |
+|---|---|
+| **CLI Flag** | `--application-annotations-allow-list` |
+| **Environment Variable** | `ARGOCD_AGENT_APPLICATION_ANNOTATIONS_ALLOW_LIST` |
+| **ConfigMap Entry** | `agent.application.annotations.allow-list` |
+| **Type** | Comma-separated list of glob patterns |
+| **Default** | `""` |
+| **Applied at runtime** | Yes |
+
+Application annotations to transfer between this agent and the principal, in addition to the ones argocd-agent handles itself. Annotations that are not matched are left untouched on both sides and are not sent in events. Patterns that would capture an annotation argocd-agent depends on are rejected and logged. The principal must be configured with the same list. See [Application annotation syncing](../../user-guide/annotation-syncing.md).
+
+The ConfigMap entry overrides the flag whenever it is present, empty value included, and the shipped manifests define it as empty. Delete the entry if the flag or environment variable is meant to decide.
+
 ### Params ConfigMap
 
 | | |

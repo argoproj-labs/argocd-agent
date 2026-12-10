@@ -197,6 +197,17 @@ func (s *Server) processApplicationEvent(ctx context.Context, agentName string, 
 	if err != nil {
 		return err
 	}
+
+	// Drop annotations that must not be established locally. An agent running
+	// an older version does not filter them on the way out, so an event can
+	// still carry them.
+	//
+	// One allow list for the whole event: the filter, the cached snapshot and
+	// the write all have to agree, or a reload in between makes a key the
+	// filter stripped look to the merge like one the agent deleted.
+	policy := s.appManager.AnnotationPolicy()
+	s.appManager.FilterIncomingAnnotations(incoming, policy)
+
 	agentMode := s.agentMode(agentName)
 
 	logCtx := s.logGrpcEvent().WithFields(logrus.Fields{
@@ -266,7 +277,7 @@ func (s *Server) processApplicationEvent(ctx context.Context, agentName string, 
 			return event.ErrEventDiscarded
 		}
 
-		s.sourceCache.Application.Set(incoming.UID, incoming.Spec)
+		s.sourceCache.Application.Set(incoming.UID, s.appManager.CacheState(incoming, policy))
 
 		incoming.SetNamespace(agentName)
 		_, err := s.appManager.Create(ctx, incoming, true)
@@ -287,7 +298,7 @@ func (s *Server) processApplicationEvent(ctx context.Context, agentName string, 
 			}
 
 			// Update the application if it already exists
-			_, err = s.appManager.UpdateAutonomousApp(ctx, agentName, incoming)
+			_, err = s.appManager.UpdateAutonomousApp(ctx, agentName, incoming, policy)
 			if err != nil {
 				return fmt.Errorf("could not update application spec for %s: %w", incoming.QualifiedName(), err)
 			}
@@ -310,9 +321,9 @@ func (s *Server) processApplicationEvent(ctx context.Context, agentName string, 
 			return nil
 		}
 
-		s.sourceCache.Application.Set(incoming.UID, incoming.Spec)
+		s.sourceCache.Application.Set(incoming.UID, s.appManager.CacheState(incoming, policy))
 
-		_, err = s.appManager.UpdateAutonomousApp(ctx, agentName, incoming)
+		_, err = s.appManager.UpdateAutonomousApp(ctx, agentName, incoming, policy)
 		if err != nil {
 			return fmt.Errorf("could not update application spec for %s: %w", incoming.QualifiedName(), err)
 		}
@@ -877,6 +888,7 @@ func (s *Server) processIncomingResourceResyncEvent(ctx context.Context, agentNa
 		WithDestinationBasedMapping(s.destinationBasedMapping).
 		WithPrincipalUID(s.principalUID).
 		WithPeerNamespace(s.agentNamespace(agentName)).
+		WithAnnotationFilter(s.annotationFilter).
 		WithAppOwnerResolver(s.getAgentNameForApp)
 
 	switch ev.Type() {

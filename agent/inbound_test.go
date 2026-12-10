@@ -555,7 +555,7 @@ func Test_ProcessIncomingAppWithUIDMismatch(t *testing.T) {
 		}, incomingApp.Name)
 		getMock = be.On("Get", mock.Anything, mock.Anything, mock.Anything).Return(nil, notFoundError)
 
-		a.sourceCache.Application.Set(incomingApp.UID, incomingApp.Spec)
+		a.sourceCache.Application.Set(incomingApp.UID, a.appManager.CacheState(incomingApp))
 
 		ev := event.New(evs.ApplicationEvent(event.Delete, incomingApp), targets.Application)
 		err := a.processIncomingApplication(ev)
@@ -1343,9 +1343,9 @@ func Test_UpdateApplication(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, napp)
 
-		cachedSpec, ok := a.sourceCache.Application.Get(ktypes.UID("old-source-uid"))
+		cachedState, ok := a.sourceCache.Application.Get(ktypes.UID("old-source-uid"))
 		require.True(t, ok)
-		assert.Equal(t, appWithInheritedSourceUID.Spec, cachedSpec)
+		assert.Equal(t, appWithInheritedSourceUID.Spec, cachedState.Spec)
 
 		_, ok = a.sourceCache.Application.Get(ktypes.UID("new-principal-uid"))
 		require.False(t, ok)
@@ -3082,4 +3082,75 @@ func Test_processIncomingApplication_AdoptsExistingApplications(t *testing.T) {
 		require.True(t, exists)
 		require.Equal(t, expectedPrincipalUID, principalUID)
 	})
+}
+
+// Test_processIncomingApplication_PinsOneAllowList drives the real ingress
+// path to pin that its three annotation steps share one allow list. The
+// filter drops a key the list does not cover; if a reload then made the merge
+// call that key mirrored, the merge would read its absence from the payload
+// as a deletion and drop the agent's own value — which either list on its own
+// would have kept. The cached snapshot has to be stamped with the same list,
+// or a later revert would delete the key on the strength of that omission.
+func Test_processIncomingApplication_PinsOneAllowList(t *testing.T) {
+	const localKey = "example.com/owner"
+
+	a, _ := newAgent(t)
+	a.mode = types.AgentModeManaged
+	a.context = context.Background()
+
+	onAgent := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{
+		Name: "test", Namespace: "argocd", ResourceVersion: "1",
+		Annotations: map[string]string{
+			localKey:                    "agent-value",
+			manager.SourceUIDAnnotation: "uid-1",
+		},
+	}}
+
+	filter := manager.NewAnnotationFilter(nil)
+	be := backend_mocks.NewApplication(t)
+	var err error
+	a.appManager, err = application.NewApplicationManager(be, "argocd",
+		application.WithAllowUpsert(true),
+		application.WithRole(manager.ManagerRoleAgent),
+		application.WithMode(manager.ManagerModeManaged),
+		application.WithAnnotationFilter(filter))
+	require.NoError(t, err)
+	a.appManager.Manage(onAgent.QualifiedName())
+	defer a.appManager.ClearManaged()
+
+	// The read happens after the ingress filter and before the merge, so
+	// widening the list here lands exactly in the window the steps used to
+	// disagree over.
+	be.On("Get", mock.Anything, mock.Anything, mock.Anything).
+		Run(func(mock.Arguments) { filter.SetAllowList([]string{"example.com/*"}) }).
+		Return(onAgent, nil)
+	be.On("SupportsPatch").Return(false)
+	var written *v1alpha1.Application
+	be.On("Update", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) { written = args.Get(1).(*v1alpha1.Application) }).
+		Return(onAgent, nil)
+
+	fromPrincipal := onAgent.DeepCopy()
+	fromPrincipal.UID = ktypes.UID("uid-1")
+	fromPrincipal.Annotations = map[string]string{localKey: "principal-value"}
+
+	evs := event.NewEventSource("test")
+	require.NoError(t, a.processIncomingApplication(
+		event.New(evs.ApplicationEvent(event.SpecUpdate, fromPrincipal), targets.Application)))
+
+	require.NotNil(t, written)
+	assert.Equal(t, "agent-value", written.Annotations[localKey],
+		"a list reloaded mid-event must not delete a value the ingress filter had already stripped")
+
+	cached, ok := a.sourceCache.Application.Get(ktypes.UID("uid-1"))
+	require.True(t, ok, "the update should have cached a snapshot")
+	assert.Equal(t, filterGeneration(t, nil), cached.AnnotationPolicy,
+		"the snapshot must be stamped with the list its payload was filtered under")
+}
+
+// filterGeneration returns the generation a freshly built filter reports for
+// patterns, which is the generation the pinned policy above was taken at.
+func filterGeneration(t *testing.T, patterns []string) uint64 {
+	t.Helper()
+	return manager.NewAnnotationFilter(patterns).Policy().Generation()
 }
