@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/test/e2e/fixture"
 	argoapp "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/suite"
@@ -229,8 +230,9 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous_CreateWithProjectRo
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, &autonomousAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "sample")
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-sample",
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 
@@ -255,7 +257,7 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous_CreateWithProjectRo
 			suite.T().Logf("expected 4 policies, got %d", len(role.Policies))
 			return false
 		}
-		expectedPolicy := "p, proj:agent-autonomous-sample:read-only, applications, get, agent-autonomous-sample/agent-autonomous/*, allow"
+		expectedPolicy := "p, proj:"+prefixedName+":read-only, applications, get, "+prefixedName+"/agent-autonomous/*, allow"
 		if role.Policies[0] != expectedPolicy {
 			suite.T().Logf("policy[0] mismatch: got %q, expected %q", role.Policies[0], expectedPolicy)
 			return false
@@ -314,8 +316,9 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous() {
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, &autonomousAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "sample")
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-sample",
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 	agentKey := types.NamespacedName{
@@ -369,7 +372,7 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous() {
 
 	// Verify that roles are synced to the corresponding AppProject on principal, with policies transformed for the autonomous agent context:
 	// policy at 0:
-	// - Role project reference is prefixed: proj:sample:read-only -> proj:agent-autonomous-sample:read-only
+	// - Role project reference is prefixed: proj:sample:read-only -> proj:agent-autonomous-namehash-sample:read-only
 	// - Object field gains agent namespace: sample/* -> sample/agent-autonomous/*
 	// policy at 1:
 	// - unchanged
@@ -393,7 +396,7 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous() {
 			suite.T().Logf("expected 4 policies, got %d", len(role.Policies))
 			return false
 		}
-		expectedPolicy := "p, proj:agent-autonomous-sample:read-only, applications, get, agent-autonomous-sample/agent-autonomous/*, allow"
+		expectedPolicy := "p, proj:"+prefixedName+":read-only, applications, get, "+prefixedName+"/agent-autonomous/*, allow"
 		if role.Policies[0] != expectedPolicy {
 			suite.T().Logf("policy[0] mismatch: got %q, expected %q", role.Policies[0], expectedPolicy)
 			return false
@@ -489,8 +492,9 @@ func (suite *AppProjectTestSuite) Test_AppProject_Default_Autonomous() {
 		Namespace: fixture.AutonomousAgentNamespace,
 	}
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "default")
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-default",
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/argoproj-labs/argocd-agent/test/e2e/fixture"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	argoapp "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/suite"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -166,7 +167,8 @@ func (suite *BasicTestSuite) Test_AgentAutonomous() {
 	requires.NoError(err)
 	app.Spec.Destination.Name = "agent-autonomous"
 	app.Spec.Destination.Server = ""
-	app.Spec.Project = "agent-autonomous-default"
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "default")
+	app.Spec.Project = prefixedName
 	requires.Equal(&app.Spec, &papp.Spec)
 
 	// Modify the application on the autonomous-agent and ensure the change is

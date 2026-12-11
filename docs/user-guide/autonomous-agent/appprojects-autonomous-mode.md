@@ -50,24 +50,24 @@ When this AppProject is created on an autonomous agent named `agent-production`,
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
-  name: agent-production-my-project  # Prefixed with agent name
-  namespace: argocd                  # Placed in Argo CD namespace on principal
+  name: abcd1234-agent-production-my-project  # Prefixed with agent name and a hash of its name
+  namespace: argocd                           # Placed in Argo CD namespace on principal
 spec:
   destinations:
-  - name: agent-production           # All destinations point to agent
+  - name: agent-production                    # All destinations point to agent
     namespace: "*"
     server: "*"
   - name: agent-production
-    namespace: "specific-ns"         # Original namespace restrictions preserved
+    namespace: "specific-ns"                  # Original namespace restrictions preserved
     server: "*"
   sourceNamespaces:
-  - agent-production                 # Agent's namespace on principal
+  - agent-production                          # Agent's namespace on principal
   sourceRepos:
   - "*"
   roles:
   - name: read-only
     policies:
-    - "p, proj:agent-production-my-project:read-only, applications, get, agent-production-my-project/agent-production/*, allow" # Since the project '.name' was prefixed with the agent name above, the agent logic performs the same translation here. We also update the 5th field, including updating the namespace to principal cluster namespace.
+    - "p, proj:abcd1234-agent-production-my-project:read-only, applications, get, abcd1234-agent-production-my-project/agent-production/*, allow" # Since the project '.name' was prefixed with the agent name above, the agent logic performs the same translation here. We also update the 5th field, including updating the namespace to principal cluster namespace.
   # (...)
 ```
 
@@ -81,10 +81,10 @@ When an AppProject is received from an autonomous agent, the principal applies t
 !!! warning "Important"
     AppProjects that are synced from autonomous agents should not be used by other Applications outside of that agent, as they may change unpredictably when the autonomous agent modifies its local AppProject configuration.
 
-1. **Name Prefixing**: The project name is prefixed with the agent name to avoid conflicts:
+1. **Name Prefixing**: The project name is prefixed with the agent name and a hash of its name to avoid conflicts:
 ```
    Original: my-project
-   On Principal: agent-production-my-project
+   On Principal: abcd1234-agent-production-my-project
 ```
 
 2. **Source Namespaces**: Transformed to allow Applications from the agent's namespace on the principal:
@@ -111,7 +111,7 @@ When an AppProject is received from an autonomous agent, the principal applies t
    # Original (on agent):
    p, proj:my-project:read-only, applications, get, my-project/*, allow
    # Transformed (on principal):
-   p, proj:agent-production-my-project:read-only, applications, get, agent-production-my-project/agent-production/*, allow
+   p, proj:abcd1234-agent-production-my-project:read-only, applications, get, abcd1234-agent-production-my-project/agent-production/*, allow
 ```
 
 ### Lifecycle Management
@@ -120,12 +120,14 @@ When an AppProject is received from an autonomous agent, the principal applies t
 - **Updates**: Changes to AppProjects on the agent are propagated to the principal
 - **Deletion**: Deleting an AppProject on the agent removes it from the principal
 - **Conflict Resolution**: The prefixed naming prevents conflicts between AppProjects from different autonomous agents
+- **Collision Resistance**: Having a hash of the agent's name in the prefixed naming scheme prevents agents that may
+follow the same naming pattern from colliding
 
 ## Best Practices
 
 1. **Use Meaningful Names**: Choose AppProject names that make sense when prefixed with the agent name
 
-2. **Plan for Conflicts**: Remember that the principal will see `{agent-name}-{project-name}`, so plan accordingly
+2. **Plan for Conflicts**: Remember that the principal will see `{agent-name-hash}-{agent-name}-{project-name}`, so plan accordingly
 
 3. **Local Management**: Only create AppProjects that are specific to the autonomous agent's workload
 
@@ -135,7 +137,7 @@ When an AppProject is received from an autonomous agent, the principal applies t
 
 1. **Check Agent Mode**: Ensure the agent is in autonomous mode
 2. **Verify Creation**: Confirm the AppProject was created on the agent cluster
-3. **Check Naming**: Look for the prefixed name on the principal (`{agent-name}-{project-name}`)
+3. **Check Naming**: Look for the prefixed name on the principal (`{agent-name-hash}-{agent-name}-{project-name}`)
 4. **Review Connectivity**: Ensure the agent can communicate with the principal
 
 ### Pattern Matching Issues
@@ -174,3 +176,12 @@ See [Ignore sync label](../ignore-sync.md) for the full label reference, includi
 ## Security Considerations
 
 - **Autonomous mode**: Agents can create AppProjects locally—enforce RBAC on each workload cluster.
+
+## Clean Up Pre-0.12.0 Autonomous AppProjects
+
+Before Argo CD Agent 0.12.0, the AppProject's prefixed name on the principal did not include a hash of the agent's name. This could cause collisions
+on the principal if two agent's had a similar naming scheme. With the hash now provide some AppProjects will still exist on the principal that have
+the prefixed scheme `{agent-name}-{project-name}`. It is recommended to clean up these AppProjects by deleting them.
+
+Before deleting these AppProjects ensure that you scale the principal down to 0 replicas as attempting to delete these resources. If the principal
+is active, it's AppProject deletion callback will recreate them.
