@@ -255,6 +255,8 @@ spire:
   # "jwt" uses JWT-SVIDs (for federated SPIRE with multiple trust domains).
   # "mtls" uses X.509-SVIDs (for centralized SPIRE with a single trust domain).
   authMethod: ""
+  # -- Full SPIFFE ID of the principal workload. Required when SPIRE is enabled.
+  principalID: ""
   # -- SPIRE Agent socket URI passed to --spire-agent-socket.
   socketPath: "unix:///run/spire/agent-sockets/spire-agent.sock"
   # -- How to mount the SPIRE Agent socket into the pod.

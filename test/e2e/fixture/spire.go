@@ -204,12 +204,18 @@ func (env *FakeSpireEnvironment) WriteEnvVars() error {
 // WriteEnvVarsWithAuthMethod writes SPIRE socket paths and the specified auth method
 // ("jwt" or "mtls") for e2e goreman processes.
 func (env *FakeSpireEnvironment) WriteEnvVarsWithAuthMethod(authMethod string) error {
+	return env.WriteEnvVarsWithPrincipalID(authMethod, spirePrincipalID)
+}
+
+// WriteEnvVarsWithPrincipalID sets the principal identity expected by the agents.
+func (env *FakeSpireEnvironment) WriteEnvVarsWithPrincipalID(authMethod, principalID string) error {
 	return WriteEnvVarsToFile(map[string]string{
 		"ARGOCD_PRINCIPAL_SPIRE_AGENT_SOCKET":        "unix://" + SpirePrincipalSocket,
 		"ARGOCD_AGENT_SPIRE_AGENT_SOCKET":            "unix://" + SpireManagedAgentSocket,
 		"ARGOCD_AUTONOMOUS_AGENT_SPIRE_AGENT_SOCKET": "unix://" + SpireAutonomousAgentSocket,
 		"ARGOCD_PRINCIPAL_SPIRE_AUTH_METHOD":         authMethod,
 		"ARGOCD_AGENT_SPIRE_AUTH_METHOD":             authMethod,
+		"ARGOCD_AGENT_SPIRE_PRINCIPAL_ID":            principalID,
 	})
 }
 

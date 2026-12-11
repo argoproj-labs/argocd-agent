@@ -152,3 +152,4 @@ data:
   # Default: ""
   agent.spire.socket-path: {{ ternary .Values.spire.socketPath "" .Values.spire.enabled | quote }}
   agent.spire.auth-method: {{ ternary .Values.spire.authMethod "" .Values.spire.enabled | quote }}
+  agent.spire.principal-id: {{ ternary .Values.spire.principalID "" .Values.spire.enabled | quote }}
