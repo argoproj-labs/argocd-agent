@@ -186,7 +186,7 @@ kubectl get configmap argocd-agent-params -n argocd --context <control-plane-con
 Update principal configuration:
 
 ```bash
-# Allow principal to operate in agent's namespace
+# Allow principal to operate in agent's namespace (only used with namespace-based mapping)
 kubectl patch configmap argocd-agent-params -n argocd --context <control-plane-context> \
   --patch "{\"data\":{
     \"principal.allowed-namespaces\":\"my-first-agent\"
@@ -322,14 +322,14 @@ kubectl get secret argocd-agent-ca -n argocd --context <workload-cluster-context
 
 ### 5.5 Create Agent Namespace on Principal
 
-For managed agents using **namespace-based mapping** (the default), create a namespace on the principal where the agent's Applications will be created and managed:
+For managed agents using **namespace-based mapping** (deprecated, the default before v1.0.0), create a namespace on the principal where the agent's Applications will be created and managed:
 
 ```bash
 kubectl create namespace my-first-agent --context <control-plane-context>
 ```
 
-!!! tip "Using Destination-Based Mapping Instead?"
-    If you plan to use **destination-based mapping**, you can skip this step. Destination-based mapping routes Applications to agents via `spec.destination.name` and does not require per-agent namespaces. Continue to [Step 5.6](#56-deploy-agent) and see [Configuring Destination-Based Mapping](#configuring-destination-based-mapping) below for the additional configuration needed.
+!!! tip "Using Destination-Based Mapping?"
+    With destination-based mapping, the default, you can skip this step. It routes Applications to agents via `spec.destination.name` and does not require per-agent namespaces. Continue to [Step 5.6](#56-deploy-agent).
 
 ### 5.6 Deploy Agent
 
@@ -408,7 +408,10 @@ Verify the AppProject is synchronized to the agent:
 kubectl get appprojs -n argocd --context <workload-cluster-context>
 ```
 
-Create a test application on the principal:
+!!! note
+    If you pinned `--destination-based-mapping=false` (or `principal.destination-based-mapping: "false"`), the Application below does not reach the agent. Enable destination-based mapping first, as described in [Configuring Destination-Based Mapping](#configuring-destination-based-mapping).
+
+Create a test application on the principal. `spec.destination.name` selects the agent. An Application in the principal's namespace (`argocd`) is created in the agent's namespace on the workload cluster:
 
 ```bash
 cat <<EOF | kubectl apply -f - --context <control-plane-context>
@@ -416,7 +419,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: test-app
-  namespace: my-first-agent
+  namespace: argocd
 spec:
   project: default
   source:
@@ -424,7 +427,7 @@ spec:
     targetRevision: HEAD
     path: guestbook
   destination:
-    server: https://<principal-external-ip:port>?agentName=my-first-agent # For example, https://172.18.255.200:443?agentName=my-first-agent
+    name: my-first-agent
     namespace: guestbook
   syncPolicy:
     syncOptions:
@@ -436,7 +439,7 @@ Verify the application is synchronized to the agent:
 
 ```bash
 # Check that the application exists on the principal
-kubectl get applications -n my-first-agent --context <control-plane-context>
+kubectl get applications -n argocd --context <control-plane-context>
 
 # Check that the application appears on the workload cluster
 kubectl get applications -n argocd --context <workload-cluster-context>
@@ -446,7 +449,7 @@ Access the Argo CD UI to see your agent and its applications!
 
 ## Configuring Destination-Based Mapping
 
-If you prefer to use destination-based mapping instead of the default namespace-based mapping, follow these additional steps after completing the basic setup above.
+Destination-based mapping is the default since v1.0.0, so a fresh installation that follows the steps above already uses it and only needs [Enable on Agent](#enable-on-agent) and the principal steps in [Test Application Synchronization](#test-application-synchronization-destination-based-mapping) to test Applications outside the principal's namespace. Follow all the steps below if your installation pinned `--destination-based-mapping=false`, or if you are upgrading from a release before v1.0.0 and want to switch.
 
 ### Why Use Destination-Based Mapping?
 
@@ -474,7 +477,8 @@ kubectl rollout restart deployment argocd-agent-principal -n argocd --context <c
 kubectl patch configmap argocd-agent-params -n argocd --context <workload-cluster-context> \
   --patch '{"data":{
     "agent.destination-based-mapping":"true",
-    "agent.create-namespace":"true"
+    "agent.create-namespace":"true",
+    "agent.allowed-namespaces":"team-ns"
   }}'
 
 # Restart the agent to apply changes
@@ -590,7 +594,7 @@ kubectl describe svc argocd-agent-principal -n argocd --context <control-plane-c
 # Check principal logs for sync errors
 kubectl logs -n argocd deployment/argocd-agent-principal --context <control-plane-context>
 
-# Verify namespace exists on principal (managed mode)
+# Verify namespace exists on principal (managed mode with namespace-based mapping)
 kubectl get namespace my-first-agent --context <control-plane-context>
 
 # Check application controller logs on workload cluster
