@@ -18,6 +18,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"net"
 	"regexp"
 	"runtime"
 	"strings"
@@ -376,6 +377,12 @@ func NewPrincipalRunCommand() *cobra.Command {
 			// Validate authentication method and TLS mode pairing
 			if err := validateAuthTLSPairing(authMethod, insecurePlaintext); err != nil {
 				cmdutil.Fatal("%v", err)
+			}
+			if err := validateHeaderAuthListenHost(authMethod, listenHost); err != nil {
+				cmdutil.Fatal("%v", err)
+			}
+			if authMethod == auth.MethodHeader && !isLoopbackHost(listenHost) {
+				logrus.Warnf("Header-based authentication on %q: make sure only the service mesh can reach the principal, otherwise the identity header can be forged", listenHost)
 			}
 
 			switch authMethod {
@@ -1023,4 +1030,29 @@ func validateAuthTLSPairing(authMethod string, insecurePlaintext bool) error {
 		}
 	}
 	return nil
+}
+
+// validateHeaderAuthListenHost requires an explicit listen address for
+// header-based authentication, so the principal is not exposed on all
+// interfaces by default.
+func validateHeaderAuthListenHost(authMethod, listenHost string) error {
+	if authMethod != auth.MethodHeader || listenHost != "" {
+		return nil
+	}
+	return fmt.Errorf("invalid configuration: header-based authentication requires an explicit --listen-host\n" +
+		"  (or principal.listen.host / ARGOCD_PRINCIPAL_LISTEN_HOST).\n" +
+		"  Anyone who can reach the principal can set the identity header.\n" +
+		"  Either:\n" +
+		"  - Set --listen-host=0.0.0.0 when a mesh sidecar (e.g., Istio, Linkerd) forwards traffic to the pod IP\n" +
+		"  - Set --listen-host=127.0.0.1 when the proxy that sets the header connects over localhost")
+}
+
+// isLoopbackHost reports whether a listen host only accepts local connections.
+// IPv6 hosts come bracketed, since the listen address is built as host:port.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
