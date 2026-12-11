@@ -26,6 +26,7 @@ import (
 	"github.com/sirupsen/logrus"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -102,8 +103,8 @@ func (m *GPGKeyManager) Create(ctx context.Context, cm *corev1.ConfigMap, ignore
 	return nil, err
 }
 
-func (m *GPGKeyManager) Delete(ctx context.Context, name, namespace string, deletionPropagation *backend.DeletionPropagation) error {
-	err := m.backend.Delete(ctx, name, namespace, deletionPropagation)
+func (m *GPGKeyManager) Delete(ctx context.Context, name, namespace string, opts metav1.DeleteOptions) error {
+	err := m.backend.Delete(ctx, name, namespace, opts)
 	if err == nil {
 		logging.LogActionDelete(log(), "gpgkey", namespace, name)
 	}
@@ -124,12 +125,6 @@ func (m *GPGKeyManager) UpdateManagedGPGKey(ctx context.Context, incoming *corev
 		return nil, err
 	}
 
-	if v, ok := existing.Annotations[manager.SourceUIDAnnotation]; ok {
-		if incoming.Annotations == nil {
-			incoming.Annotations = make(map[string]string)
-		}
-		incoming.Annotations[manager.SourceUIDAnnotation] = v
-	}
 	existing.Data = incoming.Data
 	existing.Annotations = incoming.Annotations
 	existing.Labels = incoming.Labels

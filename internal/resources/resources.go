@@ -92,8 +92,7 @@ func NewResourceKeyFromRepository(repo *corev1.Secret) ResourceKey {
 }
 
 func NewResourceKeyFromGPGKey(cm *corev1.ConfigMap) ResourceKey {
-	sourceUID, ok := cm.Annotations[manager.SourceUIDAnnotation]
-	if ok {
+	if sourceUID := cm.Annotations[manager.SourceUIDAnnotation]; sourceUID != "" {
 		return newResourceKey(gpgKeyKind, cm.Name, cm.Namespace, sourceUID)
 	}
 	return newResourceKey(gpgKeyKind, cm.Name, cm.Namespace, string(cm.UID))
@@ -240,6 +239,15 @@ func (r *Resources) Remove(key ResourceKey) {
 	defer r.mu.Unlock()
 
 	delete(r.resources, key)
+}
+
+// Replace swaps oldKey for newKey under one lock, so a concurrent GetAll sees either key set, never neither.
+func (r *Resources) Replace(oldKey, newKey ResourceKey) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	delete(r.resources, oldKey)
+	r.resources[newKey] = true
 }
 
 func (r *Resources) GetAll() []ResourceKey {
