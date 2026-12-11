@@ -73,8 +73,8 @@ data:
   # configured. This is insecure. Do only use for development.
   # Default: false
   principal.tls.server.allow-generate: {{ .Values.principal.tls.server.allowGenerate | quote }}
-  # principal.tls.client-cert.require: Whether to require client certs from
-  # agents upon connection.
+  # Deprecated. Still honored for now; redundant with mtls:; leave unset/false for
+  # spiffe-jwt:; migrate legacy userpass+cert deployments off this setting.
   # Default: false
   principal.tls.client-cert.require: {{ .Values.principal.tls.clientCert.require | quote }}
   # principal.tls.server.secret-name: The name of the secret containing the root CA TLS certificate.
