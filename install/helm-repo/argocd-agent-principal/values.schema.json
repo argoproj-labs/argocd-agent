@@ -440,6 +440,13 @@
           "title": "namespaceCreate",
           "type": "object"
         },
+        "deploymentAnnotations": {
+          "additionalProperties": true,
+          "description": "Additional annotations to add to the principal Deployment metadata.",
+          "required": [],
+          "title": "deploymentAnnotations",
+          "type": "object"
+        },
         "destinationBasedMapping": {
           "default": false,
           "description": "Route applications to agents based on spec.destination.name.",
@@ -687,6 +694,7 @@
     "service",
     "metricsService",
     "healthzService",
+    "deploymentAnnotations",
     "podAnnotations",
     "podLabels",
     "podSecurityContext",
