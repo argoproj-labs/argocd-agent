@@ -22,8 +22,10 @@ import (
 	"time"
 
 	"github.com/argoproj-labs/argocd-agent/internal/event/targets"
+	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/resources"
 
+	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	format "github.com/cloudevents/sdk-go/binding/format/protobuf/v2"
 	cloudevents "github.com/cloudevents/sdk-go/v2"
@@ -1181,5 +1183,48 @@ func TestResourceIDAndEventID(t *testing.T) {
 		ev.SetExtension(eventID, "evt-1")
 		require.Equal(t, "res-1", ResourceID(&ev))
 		require.Equal(t, "evt-1", EventID(&ev))
+	})
+}
+
+func TestFilterApplicationAnnotations(t *testing.T) {
+	const (
+		mirrored = common.AnnotationKeyAppSkipReconcile
+		ignored  = "example.com/local"
+	)
+	filter := manager.NewAnnotationFilter(nil)
+	evs := NewEventSource("test")
+	newApp := func(anns map[string]string) *v1alpha1.Application {
+		return &v1alpha1.Application{
+			ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "bar", Annotations: anns},
+		}
+	}
+
+	t.Run("an ignored annotation is removed and the original is untouched", func(t *testing.T) {
+		ev := evs.ApplicationEvent(SpecUpdate, newApp(map[string]string{mirrored: "true", ignored: "yes"}))
+
+		got := &v1alpha1.Application{}
+		require.NoError(t, FilterApplicationAnnotations(ev, filter).DataAs(got))
+		require.Equal(t, map[string]string{mirrored: "true"}, got.Annotations)
+
+		original := &v1alpha1.Application{}
+		require.NoError(t, ev.DataAs(original))
+		require.Equal(t, "yes", original.Annotations[ignored],
+			"the event handed in is also the one that gets replicated and must not be rewritten")
+	})
+
+	// Nothing may be dropped at this point: it is the last step before the
+	// wire, and it sees every event the principal sends, not just Applications.
+	t.Run("anything else is passed through untouched", func(t *testing.T) {
+		app := evs.ApplicationEvent(SpecUpdate, newApp(map[string]string{ignored: "yes"}))
+		require.Same(t, app, FilterApplicationAnnotations(app, nil))
+		require.Nil(t, FilterApplicationAnnotations(nil, filter))
+
+		clean := evs.ApplicationEvent(SpecUpdate, newApp(map[string]string{mirrored: "true"}))
+		require.Same(t, clean, FilterApplicationAnnotations(clean, filter))
+
+		project := evs.AppProjectEvent(SpecUpdate, &v1alpha1.AppProject{
+			ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "n", Annotations: map[string]string{ignored: "yes"}},
+		})
+		require.Same(t, project, FilterApplicationAnnotations(project, filter))
 	})
 }

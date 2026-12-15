@@ -86,6 +86,12 @@ spec:
                 name: {{ include "argocd-agent-agent.paramsConfigMapName" . }}
                 key: agent.log.full-detail
                 optional: true
+          - name: ARGOCD_AGENT_APPLICATION_ANNOTATIONS_ALLOW_LIST
+            valueFrom:
+              configMapKeyRef:
+                name: {{ include "argocd-agent-agent.paramsConfigMapName" . }}
+                key: agent.application.annotations.allow-list
+                optional: true
           - name: ARGOCD_AGENT_NAMESPACE
             valueFrom:
               configMapKeyRef:

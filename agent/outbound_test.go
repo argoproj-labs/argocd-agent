@@ -15,6 +15,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/pkg/client"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/argoproj-labs/argocd-agent/test/fake/kube"
+	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	cacheutil "github.com/argoproj/argo-cd/v3/util/cache"
 	"github.com/stretchr/testify/assert"
@@ -1073,4 +1074,54 @@ func Test_handleGPGKeyDeletion(t *testing.T) {
 		assert.Equal(t, initialResourceCount-1, a.resources.Len())
 		assert.False(t, a.gpgKeyManager.IsManaged("argocd-gpg-keys-cm"))
 	})
+}
+
+// Test_addAppUpdateToQueue_DoesNotMutateInformerObject covers the object the
+// informer hands the callback. It belongs to the informer's shared cache, so
+// the drift correction must work on a copy: it rewrites spec and annotations
+// before the API write is known to have succeeded, and every other reader of
+// that cache would otherwise see a correction that may never be persisted.
+func Test_addAppUpdateToQueue_DoesNotMutateInformerObject(t *testing.T) {
+	const mirrored = common.AnnotationKeyAppSkipReconcile
+
+	onCluster := &v1alpha1.Application{
+		ObjectMeta: v1.ObjectMeta{
+			Name: "guestbook", Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "sourceuid",
+				mirrored:                    "drifted",
+			},
+		},
+		Spec: v1alpha1.ApplicationSpec{Project: "drifted"},
+	}
+
+	a, _ := newAgentManaged(t, onCluster.DeepCopy())
+	a.remote.SetClientID("agent")
+	a.emitter = event.NewEventSource("principal")
+
+	desired := onCluster.DeepCopy()
+	desired.Spec.Project = "default"
+	desired.Annotations[mirrored] = "true"
+	a.sourceCache.Application.Set("sourceuid", a.appManager.CacheState(desired))
+
+	require.NoError(t, a.appManager.Manage("argocd/guestbook"))
+	defer a.appManager.Unmanage("argocd/guestbook")
+
+	// This is the object the informer owns.
+	informerObject := onCluster.DeepCopy()
+	a.addAppUpdateToQueue(informerObject, informerObject)
+
+	assert.Equal(t, "drifted", informerObject.Spec.Project,
+		"the informer's object must not be rewritten by the revert")
+	assert.Equal(t, "drifted", informerObject.Annotations[mirrored],
+		"the informer's object must not be rewritten by the revert")
+
+	// The event still carries the corrected state, as it did before.
+	require.Equal(t, 1, a.queues.SendQ(defaultQueueName).Len())
+	ev, _ := a.queues.SendQ(defaultQueueName).Get()
+	require.NotNil(t, ev)
+	sent := &v1alpha1.Application{}
+	require.NoError(t, ev.DataAs(sent))
+	assert.Equal(t, "default", sent.Spec.Project)
+	assert.Equal(t, "true", sent.Annotations[mirrored])
 }

@@ -22,13 +22,17 @@ import (
 	"testing"
 	"time"
 
+	format "github.com/cloudevents/sdk-go/binding/format/protobuf/v2"
+
 	"github.com/argoproj-labs/argocd-agent/internal/argocd/cluster"
 	"github.com/argoproj-labs/argocd-agent/internal/event"
+	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/metrics"
 	"github.com/argoproj-labs/argocd-agent/internal/queue"
 	"github.com/argoproj-labs/argocd-agent/pkg/api/grpc/eventstreamapi"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/argoproj-labs/argocd-agent/principal/apis/eventstream/mock"
+	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
@@ -602,4 +606,92 @@ func TestOnDisconnectConnectionStatus(t *testing.T) {
 
 func init() {
 	logrus.SetLevel(logrus.TraceLevel)
+}
+
+// TestSubscribe_StripsAnnotationsOnTheWire covers where the annotation filter
+// is applied. It has to run at the transport boundary rather than where the
+// event is built, because the principal hands the very same event to HA
+// replication, and a standby principal needs the whole Application.
+func TestSubscribe_StripsAnnotationsOnTheWire(t *testing.T) {
+	const (
+		mirrored = common.AnnotationKeyAppSkipReconcile
+		ignored  = "example.com/principal-only"
+	)
+
+	app := &v1alpha1.Application{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      "foo",
+			Namespace: "test",
+			Annotations: map[string]string{
+				mirrored: "true",
+				ignored:  "yes",
+			},
+		},
+	}
+
+	// The emitter is unfiltered, which is how the principal builds its
+	// events: what goes to the queue, and therefore to a replica, is whole.
+	emitter := event.NewEventSource("test")
+	queued := emitter.ApplicationEvent(event.Create, app)
+	queuedApp := &v1alpha1.Application{}
+	require.NoError(t, queued.DataAs(queuedApp))
+	require.Equal(t, "yes", queuedApp.Annotations[ignored],
+		"the event the principal replicates must keep the whole Application")
+
+	qs := queue.NewSendRecvQueues()
+	require.NoError(t, qs.Create("default"))
+	// Metrics are nil: PrincipalMetrics registers with the default Prometheus
+	// registry, which only tolerates one instance per process.
+	s := NewServer(qs, event.NewEventWritersMap(), nil, &cluster.Manager{},
+		WithAnnotationFilter(manager.NewAnnotationFilter(nil)))
+
+	var sent []*v1alpha1.Application
+	var mu sync.Mutex
+	// Closed once the event has been delivered, so the subscription is ended
+	// by the thing it is waiting for rather than by a fixed wait a loaded
+	// runner could outlast.
+	delivered := make(chan struct{})
+	var deliveredOnce sync.Once
+
+	st := &mock.MockEventServer{AgentName: "default", AgentMode: string(types.AgentModeManaged)}
+	st.AddSendHook(func(_ *mock.MockEventServer, ev *eventstreamapi.Event) error {
+		ce, err := format.FromProto(ev.Event)
+		if err != nil {
+			return err
+		}
+		got := &v1alpha1.Application{}
+		if err := ce.DataAs(got); err != nil {
+			return err
+		}
+		mu.Lock()
+		sent = append(sent, got)
+		mu.Unlock()
+		deliveredOnce.Do(func() { close(delivered) })
+		return nil
+	})
+	st.AddRecvHook(func(_ *mock.MockEventServer) error {
+		select {
+		case <-delivered:
+		case <-time.After(30 * time.Second):
+			// Give up rather than hang: the assertions below report what was
+			// actually sent, which is the useful failure.
+		}
+		return io.EOF
+	})
+
+	qs.SendQ("default").Add(queued)
+	require.NoError(t, s.Subscribe(st))
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, sent, 1)
+	assert.Equal(t, "true", sent[0].Annotations[mirrored],
+		"a mirrored annotation still travels to the agent")
+	assert.NotContains(t, sent[0].Annotations, ignored,
+		"an annotation that must not be transferred is stripped before the wire")
+
+	// The queued event itself must not have been rewritten in place.
+	stillQueued := &v1alpha1.Application{}
+	require.NoError(t, queued.DataAs(stillQueued))
+	assert.Equal(t, "yes", stillQueued.Annotations[ignored])
 }

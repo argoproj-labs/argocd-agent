@@ -81,6 +81,11 @@ type RequestHandler struct {
 	// during resync lookups when agent and principal are in different namespaces.
 	peerNamespace string
 
+	// annotationFilter decides which Application annotations the source of
+	// truth owns, and therefore which ones resync compares; see
+	// resourceChecksum. Nil compares the spec alone.
+	annotationFilter *manager.AnnotationFilter
+
 	// appOwnerResolver resolves the name of the agent an Application is mapped
 	// to. It is only set by the principal, which needs it to verify that a
 	// resync request from an agent refers to one of that agent's own
@@ -127,6 +132,14 @@ func (r *RequestHandler) WithPeerNamespace(ns string) *RequestHandler {
 // ownership check can never reject a legitimate request.
 func (r *RequestHandler) WithAppOwnerResolver(fn func(app *v1alpha1.Application) string) *RequestHandler {
 	r.appOwnerResolver = fn
+	return r
+}
+
+// WithAnnotationFilter sets the filter that decides which Application
+// annotations the source of truth owns. Both peers must be given one, and
+// they must agree, or every resync will report a difference.
+func (r *RequestHandler) WithAnnotationFilter(f *manager.AnnotationFilter) *RequestHandler {
+	r.annotationFilter = f
 	return r
 }
 
@@ -219,7 +232,7 @@ func (r *RequestHandler) ProcessIncomingSyncedResource(ctx context.Context, inco
 		// The incoming app is not found locally
 		reqUpdate = event.NewRequestUpdate(incoming.Name, incoming.Namespace, incoming.Kind, "", nil)
 	} else {
-		reqUpdate, err = newRequestUpdateFromObject(res, incoming.Kind, r.peerNamespace)
+		reqUpdate, err = newRequestUpdateFromObject(res, incoming.Kind, r.peerNamespace, r.mirroredAnnotations(res))
 		if err != nil {
 			if errors.Is(err, ErrSourceUIDNotFound) && r.ignoreUnmanagedApps {
 				logCtx.WithField(logfields.Name, res.GetName()).Debug("skipping resource without source UID annotation")
@@ -279,7 +292,7 @@ func (r *RequestHandler) sendRequestUpdate(ctx context.Context, resource resourc
 		return fmt.Errorf("failed to get resource: %w", err)
 	}
 	logCtx := logCtxForResourceKey(r.log, resource)
-	reqUpdate, err := newRequestUpdateFromObject(res, resource.Kind, r.peerNamespace)
+	reqUpdate, err := newRequestUpdateFromObject(res, resource.Kind, r.peerNamespace, r.mirroredAnnotations(res))
 	if err != nil {
 		if errors.Is(err, ErrSourceUIDNotFound) && r.ignoreUnmanagedApps {
 			logCtx.Debug("skipping resource without source UID annotation")
@@ -401,7 +414,7 @@ func (r *RequestHandler) ProcessRequestUpdateEvent(ctx context.Context, agentNam
 	}
 
 	// The resource exists on the source. Compare the checksum and check if we need to send a SpecUpdate event.
-	checksum, err := generateSpecChecksum(res)
+	checksum, err := resourceChecksum(res, r.mirroredAnnotations(res))
 	if err != nil {
 		return fmt.Errorf("failed to generate checksum for resource %s/%s: %w", res.GetKind(), res.GetName(), err)
 	}
@@ -647,7 +660,7 @@ func (r *RequestHandler) handleDeletedResource(logCtx *logrus.Entry, reqUpdate *
 	}
 }
 
-func newRequestUpdateFromObject(res *unstructured.Unstructured, kind string, peerNamespace string) (*event.RequestUpdate, error) {
+func newRequestUpdateFromObject(res *unstructured.Unstructured, kind string, peerNamespace string, mirroredAnnotations map[string]string) (*event.RequestUpdate, error) {
 	// RequestUpdate is always sent by the peer. So, the object must have the source UID annotation
 	annotations := res.GetAnnotations()
 	sourceUID, ok := annotations[manager.SourceUIDAnnotation]
@@ -655,7 +668,7 @@ func newRequestUpdateFromObject(res *unstructured.Unstructured, kind string, pee
 		return nil, ErrSourceUIDNotFound
 	}
 
-	checksum, err := generateSpecChecksum(res)
+	checksum, err := resourceChecksum(res, mirroredAnnotations)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate checksum for resource %s/%s: %w", res.GetKind(), res.GetName(), err)
 	}
@@ -701,6 +714,44 @@ func getGroupVersionResource(kind string) (schema.GroupVersionResource, error) {
 	default:
 		return schema.GroupVersionResource{}, fmt.Errorf("unexpected Kind: %s", kind)
 	}
+}
+
+// mirroredAnnotations returns the annotations of res that the source of truth
+// owns, or nil when none apply. Only an Application carries them.
+func (r *RequestHandler) mirroredAnnotations(res *unstructured.Unstructured) map[string]string {
+	if r.annotationFilter == nil || res.GetKind() != "Application" {
+		return nil
+	}
+	return r.annotationFilter.MirrorOnly(res.GetAnnotations())
+}
+
+// resourceChecksum identifies the synchronised content of res: its spec, plus
+// the annotations the source of truth owns.
+//
+// The annotations are mirrored onto the peer just as the spec is, so a
+// spec-only checksum reports a resource that has drifted in one of them as
+// identical on both sides. Nothing else would catch it: an agent that
+// restarts while an annotation is drifted caches the drifted value as the
+// desired state.
+//
+// A resource with no mirrored annotations keeps the plain spec checksum, so
+// peers only ever disagree over resources that carry one.
+func resourceChecksum(res *unstructured.Unstructured, mirroredAnnotations map[string]string) ([]byte, error) {
+	checksum, err := generateSpecChecksum(res)
+	if err != nil {
+		return nil, err
+	}
+	if len(mirroredAnnotations) == 0 {
+		return checksum, nil
+	}
+	// Marshalling a map[string]string sorts the keys, so the result does not
+	// depend on map iteration order.
+	annotationBytes, err := json.Marshal(mirroredAnnotations)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal mirrored annotations of %s/%s: %w", res.GetKind(), res.GetName(), err)
+	}
+	combined := sha256.Sum256(append(checksum, annotationBytes...))
+	return combined[:], nil
 }
 
 func generateSpecChecksum(resObj *unstructured.Unstructured) ([]byte, error) {

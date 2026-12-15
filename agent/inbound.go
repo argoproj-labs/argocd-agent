@@ -194,6 +194,16 @@ func (a *Agent) processIncomingApplication(ev *event.Event) error {
 		return err
 	}
 
+	// Drop annotations that must not be established locally. A principal
+	// running an older version does not filter them on the way out, so an
+	// event can still carry them.
+	//
+	// One allow list for the whole event: the filter, the cached snapshot and
+	// the write all have to agree, or a reload in between makes a key the
+	// filter stripped look to the merge like one the principal deleted.
+	policy := a.appManager.AnnotationPolicy()
+	a.appManager.FilterIncomingAnnotations(incomingApp, policy)
+
 	// Determine the target namespace for the application.
 	// When destination-based mapping is enabled and the agent is in a different
 	// namespace than the principal, getTargetNamespaceForApp falls back to the
@@ -234,18 +244,18 @@ func (a *Agent) processIncomingApplication(ev *event.Event) error {
 	switch ev.Type() {
 	case event.Create:
 		if a.mode == types.AgentModeManaged {
-			err = a.syncManagedApplication(logCtx, incomingApp, identity, principalUID)
+			err = a.syncManagedApplication(logCtx, incomingApp, identity, principalUID, policy)
 		} else {
-			_, err = a.createApplication(incomingApp, principalUID)
+			_, err = a.createApplication(incomingApp, principalUID, policy)
 			if err != nil {
 				logging.LogActionError(logCtx, "application", "create", incomingApp, err)
 			}
 		}
 	case event.SpecUpdate:
 		if a.mode == types.AgentModeManaged {
-			err = a.syncManagedApplication(logCtx, incomingApp, identity, principalUID)
+			err = a.syncManagedApplication(logCtx, incomingApp, identity, principalUID, policy)
 		} else {
-			_, err = a.updateApplication(incomingApp)
+			_, err = a.updateApplication(incomingApp, policy)
 			if err != nil {
 				logging.LogActionError(logCtx, "application", "update", incomingApp, err)
 			}
@@ -300,24 +310,24 @@ func sourceUIDForApp(app *v1alpha1.Application) ktypes.UID {
 	return app.UID
 }
 
-func (a *Agent) updateManagedApplicationIdentity(incomingApp *v1alpha1.Application, principalUID string) error {
+func (a *Agent) updateManagedApplicationIdentity(incomingApp *v1alpha1.Application, principalUID string, pinned ...*manager.AnnotationPolicy) error {
 	resolvedSourceUID := sourceUIDForApp(incomingApp)
 	a.rewriteDestinationForManagedAgent(incomingApp)
 	_, err := a.appManager.UpdateManagedApp(a.context, incomingApp, application.ManagedIdentity{
 		SourceUID:    string(resolvedSourceUID),
 		PrincipalUID: principalUID,
-	})
+	}, pinned...)
 	if err != nil {
 		return err
 	}
-	a.sourceCache.Application.Set(resolvedSourceUID, incomingApp.Spec)
+	a.sourceCache.Application.Set(resolvedSourceUID, a.appManager.CacheState(incomingApp, pinned...))
 	return nil
 }
 
-func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alpha1.Application, identity *application.IdentityCompareResult, principalUID string) error {
+func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alpha1.Application, identity *application.IdentityCompareResult, principalUID string, pinned ...*manager.AnnotationPolicy) error {
 	if identity == nil || !identity.Exists {
 		logCtx.Debug("Application does not exist locally. Creating")
-		if _, err := a.createApplication(incomingApp, principalUID); err != nil {
+		if _, err := a.createApplication(incomingApp, principalUID, pinned...); err != nil {
 			return fmt.Errorf("could not create incoming app: %w", err)
 		}
 		return nil
@@ -327,20 +337,20 @@ func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alph
 	switch action {
 	case identityActionUpdate:
 		logCtx.Debug("Application identity matches. Updating")
-		_, err := a.updateApplication(incomingApp)
+		_, err := a.updateApplication(incomingApp, pinned...)
 		if err != nil {
 			return fmt.Errorf("could not update existing app: %w", err)
 		}
 		return nil
 	case identityActionTransition:
 		logCtx.Info("Principal transition detected. Transitioning in-place")
-		if err := a.updateManagedApplicationIdentity(incomingApp, principalUID); err != nil {
+		if err := a.updateManagedApplicationIdentity(incomingApp, principalUID, pinned...); err != nil {
 			return fmt.Errorf("could not transition app: %w", err)
 		}
 		return nil
 	case identityActionUpdateStampUID:
 		logCtx.Info("Source-uid missing (AppSet wipe). Updating + stamping")
-		if err := a.updateManagedApplicationIdentity(incomingApp, principalUID); err != nil {
+		if err := a.updateManagedApplicationIdentity(incomingApp, principalUID, pinned...); err != nil {
 			return fmt.Errorf("could not update app after source-uid wipe: %w", err)
 		}
 		return nil
@@ -348,7 +358,7 @@ func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alph
 		switch a.effectiveMismatchPolicy(incomingApp) {
 		case manager.MismatchPolicyUpsert:
 			logCtx.Info("Source UID mismatch, upsert policy: updating in-place")
-			if err := a.updateManagedApplicationIdentity(incomingApp, principalUID); err != nil {
+			if err := a.updateManagedApplicationIdentity(incomingApp, principalUID, pinned...); err != nil {
 				return fmt.Errorf("could not upsert app on source-uid mismatch: %w", err)
 			}
 			return nil
@@ -361,7 +371,7 @@ func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alph
 				_, err := a.appManager.Get(ctx, incomingApp.Name, incomingApp.Namespace)
 				if apierrors.IsNotFound(err) {
 					logCtx.Debug("Source UID mismatch, but existing app is already deleted. Creating incoming app")
-					if _, err := a.createApplication(incomingApp, principalUID); err != nil {
+					if _, err := a.createApplication(incomingApp, principalUID, pinned...); err != nil {
 						return fmt.Errorf("could not create incoming app: %w", err)
 					}
 					return nil
@@ -375,7 +385,7 @@ func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alph
 				return fmt.Errorf("could not delete existing app: %w", err)
 			}
 			logCtx.Debug("Creating incoming app after deleting existing app")
-			if _, err := a.createApplication(incomingApp, principalUID); err != nil {
+			if _, err := a.createApplication(incomingApp, principalUID, pinned...); err != nil {
 				return fmt.Errorf("could not create incoming app: %w", err)
 			}
 			return nil
@@ -385,7 +395,7 @@ func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alph
 		switch a.effectiveAdoptionPolicy(incomingApp) {
 		case manager.AdoptionPolicyAlways:
 			logCtx.WithField(logfields.Application, incomingApp.GetName()).Info("Adopting existing application")
-			if err := a.updateManagedApplicationIdentity(incomingApp, principalUID); err != nil {
+			if err := a.updateManagedApplicationIdentity(incomingApp, principalUID, pinned...); err != nil {
 				return fmt.Errorf("could not adopt app: %w", err)
 			}
 		case manager.AdoptionPolicyNever:
@@ -722,6 +732,7 @@ func (a *Agent) processIncomingResourceResyncEvent(ev *event.Event) error {
 	resyncHandler := resync.NewRequestHandler(dynClient, sendQ, a.emitter, a.resources, logCtx, manager.ManagerRoleAgent, a.namespace).
 		WithDestinationBasedMapping(a.destinationBasedMapping).
 		WithIgnoreUnmanagedApps(a.ignoreUnmanagedApps).
+		WithAnnotationFilter(a.annotationFilter).
 		WithPeerNamespace(a.principalNS())
 	subject := &auth.AuthSubject{}
 	err = json.Unmarshal([]byte(a.remote.ClientID()), subject)
@@ -788,7 +799,7 @@ func (a *Agent) processIncomingResourceResyncEvent(ev *event.Event) error {
 
 // createApplication creates an Application upon an event in the agent's work
 // queue. principalUID is stamped on the resource if non-empty.
-func (a *Agent) createApplication(incoming *v1alpha1.Application, principalUID string) (*v1alpha1.Application, error) {
+func (a *Agent) createApplication(incoming *v1alpha1.Application, principalUID string, pinned ...*manager.AnnotationPolicy) (*v1alpha1.Application, error) {
 	// Determine the target namespace for the application
 	targetNamespace := a.getTargetNamespaceForApp(incoming)
 	incoming.SetNamespace(targetNamespace)
@@ -840,7 +851,7 @@ func (a *Agent) createApplication(incoming *v1alpha1.Application, principalUID s
 
 	if a.mode == types.AgentModeManaged {
 		// Store app spec in cache
-		a.sourceCache.Application.Set(sourceUIDForApp(incoming), incoming.Spec)
+		a.sourceCache.Application.Set(sourceUIDForApp(incoming), a.appManager.CacheState(incoming, pinned...))
 	}
 
 	created, err := a.appManager.CreateWithPrincipalUID(a.context, incoming, principalUID)
@@ -852,7 +863,7 @@ func (a *Agent) createApplication(incoming *v1alpha1.Application, principalUID s
 	return created, err
 }
 
-func (a *Agent) updateApplication(incoming *v1alpha1.Application) (*v1alpha1.Application, error) {
+func (a *Agent) updateApplication(incoming *v1alpha1.Application, pinned ...*manager.AnnotationPolicy) (*v1alpha1.Application, error) {
 	// Determine the target namespace for the application
 	targetNamespace := a.getTargetNamespaceForApp(incoming)
 	incoming.SetNamespace(targetNamespace)
@@ -895,9 +906,9 @@ func (a *Agent) updateApplication(incoming *v1alpha1.Application) (*v1alpha1.App
 
 		// Update app spec in cache
 		logCtx.Tracef("Calling update spec for this event")
-		a.sourceCache.Application.Set(sourceUIDForApp(incoming), incoming.Spec)
+		a.sourceCache.Application.Set(sourceUIDForApp(incoming), a.appManager.CacheState(incoming, pinned...))
 
-		napp, err = a.appManager.UpdateManagedApp(a.context, incoming, application.ManagedIdentity{})
+		napp, err = a.appManager.UpdateManagedApp(a.context, incoming, application.ManagedIdentity{}, pinned...)
 	case types.AgentModeAutonomous:
 		logCtx.Tracef("Calling update operation for this event")
 		napp, err = a.appManager.UpdateOperation(a.context, incoming)

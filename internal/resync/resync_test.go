@@ -24,6 +24,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/queue"
 	"github.com/argoproj-labs/argocd-agent/internal/resources"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
+	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
@@ -302,11 +303,71 @@ func Test_generateSpecChecksum(t *testing.T) {
 	})
 }
 
+// Test_resourceChecksum covers the annotations going into the checksum. A
+// spec-only checksum reports two sides that differ purely in a mirrored
+// annotation as identical, and resync is the only thing that would otherwise
+// notice such drift after a restart: the agent caches whatever it finds
+// locally as the desired state, so the drift becomes permanent.
+func Test_resourceChecksum(t *testing.T) {
+	const mirrored = common.AnnotationKeyAppSkipReconcile
+
+	filter := manager.NewAnnotationFilter(nil)
+	sum := func(t *testing.T, anns map[string]string) ([]byte, []byte) {
+		t.Helper()
+		res := fakeUnresApp()
+		res.SetAnnotations(anns)
+		specOnly, err := generateSpecChecksum(res)
+		require.NoError(t, err)
+		withAnnotations, err := resourceChecksum(res, filter.MirrorOnly(res.GetAnnotations()))
+		require.NoError(t, err)
+		return specOnly, withAnnotations
+	}
+
+	plainSpec, plain := sum(t, nil)
+	setSpec, set := sum(t, map[string]string{mirrored: "true"})
+	driftedSpec, drifted := sum(t, map[string]string{mirrored: "false"})
+	localSpec, local := sum(t, map[string]string{mirrored: "true", "example.com/local": "yes"})
+
+	t.Run("a mirrored annotation changes the checksum", func(t *testing.T) {
+		assert.NotEqual(t, plain, set, "setting a mirrored annotation is a difference")
+		assert.NotEqual(t, set, drifted, "changing its value is a difference")
+
+		// The spec-only checksum is what resync used to compare, and it is
+		// blind to both: that is the drift it never reported.
+		assert.Equal(t, plainSpec, setSpec)
+		assert.Equal(t, setSpec, driftedSpec)
+	})
+
+	t.Run("an annotation that never travels is not drift", func(t *testing.T) {
+		assert.Equal(t, set, local)
+		assert.Equal(t, setSpec, localSpec)
+	})
+
+	t.Run("a resource with no mirrored annotations keeps the spec checksum", func(t *testing.T) {
+		assert.Equal(t, plainSpec, plain,
+			"peers must only ever disagree over resources that carry a mirrored annotation")
+	})
+
+	t.Run("only Application annotations are considered", func(t *testing.T) {
+		r := &RequestHandler{annotationFilter: filter}
+		app := fakeUnresApp()
+		app.SetAnnotations(map[string]string{mirrored: "true"})
+		assert.Equal(t, map[string]string{mirrored: "true"}, r.mirroredAnnotations(app))
+
+		project := fakeUnresAppProject("default", nil)
+		project.SetAnnotations(map[string]string{mirrored: "true"})
+		assert.Nil(t, r.mirroredAnnotations(project))
+
+		// A handler without a filter behaves as it always has.
+		assert.Nil(t, (&RequestHandler{}).mirroredAnnotations(app))
+	})
+}
+
 func Test_newRequestUpdateFromObject(t *testing.T) {
 	t.Run("return ErrSourceUIDNotFound when annotation missing", func(t *testing.T) {
 		resource := fakeUnresApp()
 
-		_, err := newRequestUpdateFromObject(resource, "Application", "argocd")
+		_, err := newRequestUpdateFromObject(resource, "Application", "argocd", nil)
 		assert.ErrorIs(t, err, ErrSourceUIDNotFound)
 	})
 
@@ -314,7 +375,7 @@ func Test_newRequestUpdateFromObject(t *testing.T) {
 		resource := fakeUnresApp()
 		resource.SetAnnotations(nil)
 
-		_, err := newRequestUpdateFromObject(resource, "Application", "argocd")
+		_, err := newRequestUpdateFromObject(resource, "Application", "argocd", nil)
 		assert.ErrorIs(t, err, ErrSourceUIDNotFound)
 	})
 
@@ -324,7 +385,7 @@ func Test_newRequestUpdateFromObject(t *testing.T) {
 			manager.SourceUIDAnnotation: "source-uid-123",
 		})
 
-		reqUpdate, err := newRequestUpdateFromObject(resource, "Application", "argocd")
+		reqUpdate, err := newRequestUpdateFromObject(resource, "Application", "argocd", nil)
 		assert.Nil(t, err)
 		assert.NotNil(t, reqUpdate)
 		assert.Equal(t, "test-app", reqUpdate.Name)
@@ -342,7 +403,7 @@ func Test_newRequestUpdateFromObject(t *testing.T) {
 			manager.NamespaceRemappedAnnotation: "true",
 		})
 
-		reqUpdate, err := newRequestUpdateFromObject(resource, "Application", "")
+		reqUpdate, err := newRequestUpdateFromObject(resource, "Application", "", nil)
 		assert.NotNil(t, err)
 		assert.Nil(t, reqUpdate)
 		assert.Contains(t, err.Error(), "peer namespace is not set, cannot remap application test-app")
@@ -356,7 +417,7 @@ func Test_newRequestUpdateFromObject(t *testing.T) {
 			manager.NamespaceRemappedAnnotation: "true",
 		})
 
-		reqUpdate, err := newRequestUpdateFromObject(resource, "Application", "argocd")
+		reqUpdate, err := newRequestUpdateFromObject(resource, "Application", "argocd", nil)
 		assert.Nil(t, err)
 		assert.NotNil(t, reqUpdate)
 		assert.Equal(t, "argocd", reqUpdate.Namespace, "should remap to peerNamespace")
@@ -370,7 +431,7 @@ func Test_newRequestUpdateFromObject(t *testing.T) {
 			manager.NamespaceRemappedAnnotation: "true",
 		})
 
-		reqUpdate, err := newRequestUpdateFromObject(resource, "AppProject", "argocd")
+		reqUpdate, err := newRequestUpdateFromObject(resource, "AppProject", "argocd", nil)
 		assert.Nil(t, err)
 		assert.NotNil(t, reqUpdate)
 		assert.Equal(t, "argocd-agent", reqUpdate.Namespace, "non-Application kinds should not be remapped")

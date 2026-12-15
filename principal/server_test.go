@@ -39,6 +39,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/queue"
 	"github.com/argoproj-labs/argocd-agent/internal/resources"
 	"github.com/argoproj-labs/argocd-agent/internal/tlsutil"
+	"github.com/argoproj-labs/argocd-agent/pkg/ha"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/argoproj-labs/argocd-agent/principal/apis/eventstream"
 	"github.com/argoproj-labs/argocd-agent/test/fake/kube"
@@ -1113,4 +1114,43 @@ func collectAgentMetrics(cv *prometheus.CounterVec, agentName string) int {
 		}
 	}
 	return count
+}
+
+// Test_defaultAppFilterChain_AnnotationSuppression covers where the
+// annotation-only change filter is installed. Suppressing those updates keeps
+// a purely local annotation edit from fanning out to an agent, but under HA
+// the same events are what bring a standby principal up to date, and for a
+// managed Application the control plane holds the only copy of an annotation
+// that never reaches an agent.
+func Test_defaultAppFilterChain_AnnotationSuppression(t *testing.T) {
+	newApps := func() (*v1alpha1.Application, *v1alpha1.Application) {
+		old := &v1alpha1.Application{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "foo", Namespace: "agent",
+				Annotations: map[string]string{"example.com/local": "a"},
+			},
+		}
+		new := old.DeepCopy()
+		new.Annotations["example.com/local"] = "b"
+		return old, new
+	}
+
+	t.Run("an annotation-only change is suppressed without HA", func(t *testing.T) {
+		s := &Server{
+			options:          &ServerOptions{},
+			annotationFilter: manager.NewAnnotationFilter(nil),
+		}
+		old, new := newApps()
+		assert.False(t, s.defaultAppFilterChain().ProcessChange(old, new))
+	})
+
+	t.Run("an annotation-only change is let through under HA", func(t *testing.T) {
+		s := &Server{
+			options:          &ServerOptions{haOptions: []ha.Option{ha.WithEnabled(true)}},
+			annotationFilter: manager.NewAnnotationFilter(nil),
+		}
+		old, new := newApps()
+		assert.True(t, s.defaultAppFilterChain().ProcessChange(old, new),
+			"a standby principal is brought up to date from these events")
+	})
 }
