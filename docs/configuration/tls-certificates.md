@@ -724,7 +724,7 @@ kubectl create secret generic argocd-agent-ca \
 | `principal.tls.max-version` | Maximum TLS version | `""` (highest) |
 | `principal.tls.ciphersuites` | Allowed cipher suites | `""` (Go defaults) |
 | `principal.tls.curve-preferences` | Allowed curve / key-exchange preferences | `""` (Go defaults) |
-| `principal.tls.client-cert.require` | Require client certificates | `false` |
+| `principal.tls.client-cert.require` | [Deprecated](reference/principal.md#require-client-certificates). Still honored for now; redundant with `mtls:`; leave unset/`false` for `spiffe-jwt:`. | `false` |
 | `principal.tls.client-cert.match-subject` | Validate cert CN matches agent name | `false` |
 
 **Example - Strict TLS Configuration:**
@@ -732,7 +732,7 @@ kubectl create secret generic argocd-agent-ca \
 ```yaml
 # ConfigMap
 principal.tls.min-version: "tls1.3"
-principal.tls.client-cert.require: "true"
+principal.auth: "mtls:subject:CN=([^,]+)"
 principal.tls.client-cert.match-subject: "true"
 ```
 

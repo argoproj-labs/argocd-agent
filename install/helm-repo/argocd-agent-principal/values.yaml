@@ -217,7 +217,7 @@ principal:
       # -- Path to the root CA certificate file inside the container.
       rootCaPath: ""
     clientCert:
-      # -- Require agents to present a client certificate upon connection.
+      # -- Deprecated. Still honored for now; redundant with mtls:; leave unset/false for spiffe-jwt:; migrate legacy userpass+cert deployments off this setting.
       require: false
       # -- Match the subject field in the client certificate to the agent's registered name.
       matchSubject: false

@@ -280,6 +280,11 @@ func WithTLSRootCaFromSecret(kube kubernetes.Interface, namespace, name string, 
 
 // WithRequireClientCerts sets whether all incoming agent connections must
 // present a valid client certificate before being accepted.
+//
+// Deprecated: derive this from the authentication method instead. mtls:
+// always requires client certificates; leave this unset/false for spiffe-jwt:.
+// The --require-client-certs / ARGOCD_PRINCIPAL_TLS_CLIENT_CERT_REQUIRE /
+// principal.tls.client-cert.require setting remains honored during deprecation.
 func WithRequireClientCerts(require bool) ServerOption {
 	return func(o *Server) error {
 		o.options.requireClientCerts = require

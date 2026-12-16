@@ -37,14 +37,13 @@ sequenceDiagram
 
 ### Principal Configuration
 
-Configure the principal to require and validate client certificates:
+Selecting `mtls:` authentication makes the principal require and verify agent client certificates.
 
 **Option 1: Extract from Subject DN (default)**
 
 ```yaml
 # ConfigMap (argocd-agent-params)
 principal.auth: "mtls:subject:CN=([^,]+)"
-principal.tls.client-cert.require: "true"
 principal.tls.client-cert.match-subject: "true"
 principal.tls.server.root-ca-secret-name: "argocd-agent-ca"
 ```
@@ -54,7 +53,6 @@ Or via command line:
 ```bash
 argocd-agent principal \
   --auth="mtls:subject:CN=([^,]+)" \
-  --require-client-certs=true \
   --client-cert-subject-match=true
 ```
 
@@ -65,7 +63,6 @@ Agent identity can also be extracted from URI Subject Alternative Names (SANs) i
 ```yaml
 # ConfigMap (argocd-agent-params)
 principal.auth: "mtls:uri:spiffe://example\\.com/ns/argocd-agent/sa/(.+)"
-principal.tls.client-cert.require: "true"
 principal.tls.server.root-ca-secret-name: "argocd-agent-ca"
 ```
 
@@ -73,8 +70,7 @@ Or via command line:
 
 ```bash
 argocd-agent principal \
-  --auth="mtls:uri:spiffe://example\\.com/ns/argocd-agent/sa/(.+)" \
-  --require-client-certs=true
+  --auth="mtls:uri:spiffe://example\\.com/ns/argocd-agent/sa/(.+)"
 ```
 
 **Auth Format:**
@@ -88,7 +84,6 @@ argocd-agent principal \
 **Parameter Explanation:**
 
 - `principal.auth: "mtls:..."` - Use mTLS authentication with a regex to extract agent ID. The first capture group becomes the agent ID. For URI mode, all URIs are checked until one matches.
-- `principal.tls.client-cert.require: "true"` - Require agents to present a client certificate
 - `principal.tls.client-cert.match-subject: "true"` - Validate that the certificate CN matches the registered agent name (only relevant for subject-based auth)
 
 ### Agent Configuration
@@ -246,6 +241,8 @@ When SPIRE is enabled (`--spire-agent-socket`), TLS is handled by SPIRE-issued X
 
 Agent fetches a JWT-SVID from its local SPIRE Agent and sends it as a bearer token. Principal validates the JWT using its SPIRE JWT bundle source. Use this when each cluster has its own SPIRE Server and trust domain (federated setup).
 
+Leave `principal.tls.client-cert.require` unset or `false`. Standard SPIRE JWT agents present no client certificate, so requiring one fails the TLS handshake before JWT validation.
+
 **Principal Configuration:**
 
 ```yaml
@@ -332,8 +329,8 @@ agent.creds: "userpass:/app/config/creds/userpass.creds"
 1. Generate client certificates for all agents (see [TLS & Certificates](tls-certificates.md))
 2. Deploy certificates to agent clusters
 3. Update agent configuration: `agent.creds: "mtls:"`
-4. Update principal configuration: `principal.auth: "mtls:CN=([^,]+)"`
-5. Enable client certificate requirement: `principal.tls.client-cert.require: "true"`
+4. Update `principal.auth` to `mtls:subject:CN=([^,]+)`.
+5. After switching to mTLS, remove the deprecated `principal.tls.client-cert.require` setting if you enabled it.
 6. Remove userpass secrets from all clusters
 
 ## Authentication Troubleshooting
