@@ -20,6 +20,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+const PrincipalIssuerName = "argocd-agent-server"
+
 type Claims interface {
 	jwt.Claims
 }

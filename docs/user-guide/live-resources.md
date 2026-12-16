@@ -22,7 +22,7 @@ The resource proxy is a core feature of argocd-agent that enables transparent ac
 The resource proxy operates as an HTTP proxy server that:
 
 1. **Intercepts** Kubernetes API requests from the Argo CD server
-2. **Authenticates** the request using client certificates (agent name in certificate subject)
+2. **Authenticates** the request using a bearer JWT, with client certificate CN as a fallback for existing certificate-based configurations
 3. **Routes** the request to the appropriate connected agent via the event queue
 4. **Forwards** the response back to the Argo CD server
 

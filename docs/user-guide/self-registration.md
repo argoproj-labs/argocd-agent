@@ -190,8 +190,8 @@ cluster secret was created:
 
 | Method | Used by | How it works |
 |--------|---------|-------------|
-| JWT bearer token | Self-registered clusters | Argo CD sends the token in the `Authorization: Bearer` header; the resource proxy validates it and extracts the agent name from the token's subject claim |
-| TLS client certificate CN | Manually created clusters | Argo CD authenticates via mTLS; the resource proxy extracts the agent name from the client certificate's Common Name |
+| JWT bearer token | Self-registered clusters and clusters created by the current `agent create` command | Argo CD sends the token in the `Authorization: Bearer` header. The resource proxy validates it and extracts the agent name from the token's subject claim. |
+| TLS client certificate CN | Existing certificate-based cluster Secrets | Argo CD authenticates via mTLS. The resource proxy extracts the agent name from the client certificate's Common Name. |
 
 Both methods are supported simultaneously. The resource proxy tries JWT bearer
 token authentication first, then falls back to client certificate CN extraction.
@@ -201,9 +201,9 @@ token authentication first, then falls back to client certificate CN extraction.
 | Aspect | Self-registered | Manually created |
 |--------|----------------|-----------------|
 | **Creation** | Automatic on first agent connection | `argocd-agentctl agent create` |
-| **Resource proxy auth** | JWT bearer token | TLS client certificate CN |
-| **Client certificate** | Shared across all self-registered agents | Unique per agent |
-| **Token management** | Automatic (issued and refreshed by principal) | N/A |
+| **Resource proxy auth** | JWT bearer token | JWT bearer token |
+| **Client certificate** | Shared client certificate | Shared client certificate |
+| **Token management** | Issued and refreshed by the principal | Issued by `agent create` and replaced by `agent reconfigure --reissue-token` |
 | **Label** | `self-registered-cluster: "true"` | No self-registration label |
 | **Modification by principal** | Yes (token refresh) | Never |
 

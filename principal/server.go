@@ -342,7 +342,7 @@ func NewServer(ctx context.Context, kubeClient *kube.KubernetesClient, namespace
 		return nil, fmt.Errorf("unexpected missing JWT signing key")
 	}
 
-	s.issuer, err = issuer.NewIssuer("argocd-agent-server", issuer.WithRSAPrivateKey(s.options.signingKey))
+	s.issuer, err = issuer.NewIssuer(issuer.PrincipalIssuerName, issuer.WithRSAPrivateKey(s.options.signingKey))
 	if err != nil {
 		return nil, err
 	}

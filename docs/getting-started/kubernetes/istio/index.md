@@ -475,6 +475,11 @@ EOF
 Create Agent configuration on Principal. <br />
 
 ```bash
+# Issue the shared resource proxy client certificate once
+argocd-agentctl pki issue shared-client \
+  --principal-context kind-$PRINCIPAL_CLUSTER_NAME \
+  --principal-namespace $NAMESPACE_NAME
+
 # Check NodePort
 PRINCIPAL_EXTERNAL_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' argocd-hub-control-plane)
 echo "<principal-external-ip>: $PRINCIPAL_EXTERNAL_IP"
