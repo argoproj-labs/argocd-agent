@@ -685,7 +685,21 @@ func (m *ApplicationManager) UpdateOperation(ctx context.Context, incoming *v1al
 			Operation: existing.Operation,
 		}
 		patch, err := jsondiff.Compare(source, target, jsondiff.SkipCompact())
-		return patch, err
+		if err != nil {
+			return nil, err
+		}
+
+		// An add below /metadata/annotations is rejected when the
+		// application has no annotations, so the map is added instead.
+		if len(existing.Annotations) == 0 {
+			refresh := incoming.Annotations["argocd.argoproj.io/refresh"]
+			for i, op := range patch {
+				if op.Type == "add" && op.Path == "/metadata/annotations/argocd.argoproj.io~1refresh" {
+					patch[i] = jsondiff.Operation{Type: "add", Path: "/metadata/annotations", Value: map[string]string{"argocd.argoproj.io/refresh": refresh}}
+				}
+			}
+		}
+		return patch, nil
 	})
 	if err == nil {
 		if err := m.IgnoreChange(updated.QualifiedName(), updated.ResourceVersion); err != nil {
