@@ -69,6 +69,13 @@ type Server struct {
 	// Used by DisconnectAll and to guard against stale cleanup races.
 	activeClients   map[string]*client
 	activeClientsMu sync.Mutex
+
+	// statusMu serializes connection status writes, so that a replaced client
+	// cannot land its status after the client that replaced it. It is a
+	// separate lock from activeClientsMu because a status write reaches Redis,
+	// and blocking the client registry on that would stall every reconnect,
+	// disconnect and liveness check for the duration of the round trip.
+	statusMu sync.Mutex
 }
 
 // AcceptCheck is called at the start of Subscribe to decide whether to accept
@@ -229,6 +236,29 @@ func (s *Server) observeSubscribeSendErrors(c *client, subs eventstreamapi.Event
 	}
 }
 
+// setConnectionStatus records the agent's connection status on behalf of client
+// c, but only while c is still the agent's active client.
+//
+// The ownership check alone is not enough: without serialization, a client that
+// passed the check before being replaced could still land its write after its
+// replacement's, leaving a status that contradicts reality until something else
+// writes. Holding statusMu across the check and the write orders the two, so the
+// write that lands last is always the one whose check was most recent.
+func (s *Server) setConnectionStatus(c *client, status v1alpha1.ConnectionStatus, at time.Time) {
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+
+	s.activeClientsMu.Lock()
+	isActive := s.activeClients[c.agentName] == c
+	s.activeClientsMu.Unlock()
+
+	if !isActive {
+		return
+	}
+
+	s.clusterMgr.SetAgentConnectionStatus(c.agentName, status, at)
+}
+
 // onDisconnect must be called whenever client c disconnects from the stream
 func (s *Server) onDisconnect(c *client) {
 	c.disconnectOnce.Do(func() {
@@ -239,12 +269,7 @@ func (s *Server) onDisconnect(c *client) {
 		// Only mark the agent as disconnected if no newer connection has already replaced this client in the active set.
 		// this is to avoid a race condition where a stale goroutine's late cleanup overwrites a newer connection's
 		// "Successful" status with "Failed".
-		s.activeClientsMu.Lock()
-		current := s.activeClients[c.agentName]
-		if current == c {
-			s.clusterMgr.SetAgentConnectionStatus(c.agentName, v1alpha1.ConnectionStatusFailed, c.end)
-		}
-		s.activeClientsMu.Unlock()
+		s.setConnectionStatus(c, v1alpha1.ConnectionStatusFailed, c.end)
 	})
 }
 
@@ -364,13 +389,27 @@ func (s *Server) sendFunc(c *client, subs eventstreamapi.EventStream_SubscribeSe
 	if shutdown {
 		return fmt.Errorf("sendq shutdown in progress")
 	}
-	if c.ctx.Err() != nil {
-		return c.ctx.Err()
-	}
 
 	if ev == nil {
+		// GetWithContext only yields a nil event when it gave up waiting
+		// because c.ctx was cancelled before an item could be claimed.
+		if c.ctx.Err() != nil {
+			return c.ctx.Err()
+		}
 		return fmt.Errorf("panic: nil item in queue")
 	}
+
+	// The event is now in the queue's processing set. Release it on every path
+	// out of here, including the ones that discard the event: an unreleased
+	// claim leaks for the lifetime of the queue, makes any re-add of this same
+	// event a no-op, and blocks a draining shutdown.
+	defer q.Done(ev)
+
+	// A cancelled c.ctx is deliberately not an early return from here on: this
+	// connection may have been preempted by a reconnect (see Subscribe), and
+	// the event writer is shared per-agent and outlives the connection, so
+	// handing the event over still delivers it on the successor stream.
+
 	logCtx.WithField("event_target", ev.DataSchema()).WithField("event_type", ev.Type()).Trace("Grabbed an item")
 
 	mode, err := session.ClientModeFromContext(c.ctx)
@@ -399,8 +438,6 @@ func (s *Server) sendFunc(c *client, subs eventstreamapi.EventStream_SubscribeSe
 	eventWriter.Add(ev)
 	logging.LogEventSent(logCtx, ev)
 
-	q.Done(ev)
-
 	return nil
 }
 
@@ -424,24 +461,28 @@ func (s *Server) Subscribe(subs eventstreamapi.EventStream_SubscribeServer) erro
 		}
 	}
 
-	s.activeClientsMu.Lock()
-	s.activeClients[c.agentName] = c
-	s.activeClientsMu.Unlock()
+	target := s.observeSubscribeSendErrors(c, subs)
 
-	s.clusterMgr.SetAgentConnectionStatus(c.agentName, v1alpha1.ConnectionStatusSuccessful, c.start)
+	// Become the agent's active client, preempt whichever client we replace,
+	// and take over its event writer - all under one lock.
+	// The new client is registered before the previous one is canceled, so that
+	// the previous client's onDisconnect sees that it is no longer the active
+	// client and leaves this connection's status alone. The previous client is
+	// canceled before its target is replaced, so its event writer loop stops
+	// aiming at the old stream rather than at ours.
+	s.activeClientsMu.Lock()
+
+	previous := s.activeClients[c.agentName]
+	s.activeClients[c.agentName] = c
 
 	if s.metrics != nil {
-		// increase counter to track how many agents are currently connected with principal
-		s.metrics.AgentConnected.Inc()
-
-		// increase counter to track how many times an agent has connected/reconnected to principal
-		s.metrics.AgentConnectionCount.WithLabelValues(c.agentName).Inc()
-
-		// store connection time to find average connection time of all agents
 		metrics.SetAgentConnectionTime(c.agentName, c.start)
 	}
 
-	target := s.observeSubscribeSendErrors(c, subs)
+	if previous != nil && previous != c {
+		previous.cancelFn()
+	}
+
 	eventWriter := s.eventWriters.Get(c.agentName)
 	if eventWriter != nil {
 		eventWriter.UpdateTarget(target)
@@ -455,16 +496,47 @@ func (s *Server) Subscribe(subs eventstreamapi.EventStream_SubscribeServer) erro
 		}
 		s.eventWriters.Add(c.agentName, eventWriter)
 	}
+	s.activeClientsMu.Unlock()
+
+	if previous != nil && previous != c {
+		// An agent is only ever expected to hold one Subscribe stream.
+		previous.logCtx.WithFields(logrus.Fields{
+			"previous_client_addr": grpcutil.AddressFromContext(previous.ctx),
+			"new_client_addr":      grpcutil.AddressFromContext(subs.Context()),
+		}).Warn("Agent connected while a previous stream was still active, disconnecting the previous stream")
+	}
+
+	s.setConnectionStatus(c, v1alpha1.ConnectionStatusSuccessful, c.start)
+
+	if s.metrics != nil {
+		// increase counter to track how many agents are currently connected with principal
+		s.metrics.AgentConnected.Inc()
+
+		// increase counter to track how many times an agent has connected/reconnected to principal
+		s.metrics.AgentConnectionCount.WithLabelValues(c.agentName).Inc()
+	}
 
 	go eventWriter.SendWaitingEvents(c.ctx)
 
-	// Notify to run handlers for the newly connected agent
+	// Notify to run handlers for the newly connected agent.
+	//
+	// Neither failure below returns: by this point the client is registered,
+	// the gauge is incremented and the agent is marked connected, and only the
+	// teardown at the end of Subscribe undoes all three. Returning here would
+	// strand the registration, so an agent that never disconnects in the
+	// registry keeps the gauge high and makes every later reconnect preempt a
+	// client that is already gone.
 	if s.options.notifyOnConnect != nil {
 		mode, err := session.ClientModeFromContext(c.ctx)
 		if err != nil {
-			return err
+			c.logCtx.WithError(err).Error("Unable to determine agent mode, skipping connect handlers")
+			c.cancelFn()
+		} else {
+			select {
+			case <-c.ctx.Done():
+			case s.options.notifyOnConnect <- types.NewAgent(c.agentName, mode):
+			}
 		}
-		s.options.notifyOnConnect <- types.NewAgent(c.agentName, mode)
 	}
 
 	// We receive events in a dedicated go routine
@@ -523,14 +595,18 @@ func (s *Server) Subscribe(subs eventstreamapi.EventStream_SubscribeServer) erro
 	s.activeClientsMu.Lock()
 	if s.activeClients[c.agentName] == c {
 		delete(s.activeClients, c.agentName)
+
+		if s.metrics != nil {
+			metrics.DeleteAgentConnectionTime(c.agentName)
+		}
 	}
 	s.activeClientsMu.Unlock()
 
 	if s.metrics != nil {
-		// decrease counter when an agent is disconnected with principal
+		// decrease counter when an agent is disconnected with principal.
+		// Every Subscribe increments this once, so every Subscribe has to
+		// decrement it once, preempted or not.
 		s.metrics.AgentConnected.Dec()
-		// remove connection time of agent
-		metrics.DeleteAgentConnectionTime(c.agentName)
 	}
 
 	return nil
@@ -545,15 +621,30 @@ func (s *Server) ConnectedAgentCount() int {
 
 // DisconnectAll cancels every active agent stream, forcing all agents to disconnect.
 func (s *Server) DisconnectAll() {
+	// statusMu is taken before activeClientsMu, the order setConnectionStatus
+	// uses, and held across every write below. An agent that reconnects while
+	// this runs registers in the fresh map and is genuinely connected, so its
+	// Successful has to settle after these writes rather than before them.
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+
 	s.activeClientsMu.Lock()
 	clients := s.activeClients
 	s.activeClients = make(map[string]*client)
+
+	if s.metrics != nil {
+		for name := range clients {
+			metrics.DeleteAgentConnectionTime(name)
+		}
+	}
 	s.activeClientsMu.Unlock()
 
 	for name, c := range clients {
 		logrus.WithField("agent", name).Info("Disconnecting agent (HA demote)")
 		s.clusterMgr.SetAgentConnectionStatus(name, v1alpha1.ConnectionStatusFailed, time.Now())
-		c.cancelFn()
+		if c.cancelFn != nil {
+			c.cancelFn()
+		}
 	}
 }
 
@@ -561,6 +652,13 @@ func (s *Server) DisconnectAll() {
 // to disconnect. Returns true if the agent was connected and has been
 // disconnected, false otherwise.
 func (s *Server) DisconnectAgent(agentName string) bool {
+	// statusMu is taken before activeClientsMu, the order setConnectionStatus
+	// uses, and held across the removal and the write together. Releasing it in
+	// between would let an agent that reconnects in the gap write Successful
+	// first and have this Failed land on top of a live connection.
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+
 	s.activeClientsMu.Lock()
 	c, found := s.activeClients[agentName]
 	if !found || c == nil {
@@ -568,9 +666,14 @@ func (s *Server) DisconnectAgent(agentName string) bool {
 		return false
 	}
 	delete(s.activeClients, agentName)
+
+	if s.metrics != nil {
+		metrics.DeleteAgentConnectionTime(agentName)
+	}
 	s.activeClientsMu.Unlock()
 
 	s.clusterMgr.SetAgentConnectionStatus(agentName, v1alpha1.ConnectionStatusFailed, time.Now())
+
 	if c.cancelFn != nil {
 		c.cancelFn()
 	}
