@@ -37,8 +37,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	k8stypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 )
 
@@ -408,7 +410,6 @@ func Test_CreateEvents(t *testing.T) {
 		assert.Equal(t, "foo", napp.Spec.Destination.Name)
 		assert.Equal(t, "", napp.Spec.Destination.Server)
 	})
-
 }
 
 func Test_StatusUpdateEvents(t *testing.T) {
@@ -919,11 +920,9 @@ func Test_UpdateEvents(t *testing.T) {
 		require.Equal(t, ev, *got)
 		assert.ErrorContains(t, err, "event type not allowed")
 	})
-
 }
 
 func Test_DeleteEvents_ManagedMode(t *testing.T) {
-
 	type test struct {
 		name                            string
 		deletionTimestampSetOnPrincipal bool
@@ -941,7 +940,6 @@ func Test_DeleteEvents_ManagedMode(t *testing.T) {
 	}
 
 	for _, test := range tests {
-
 		t.Run(test.name, func(t *testing.T) {
 			delApp := &v1alpha1.Application{
 				ObjectMeta: v1.ObjectMeta{
@@ -1028,7 +1026,6 @@ func Test_DeleteEvents_ManagedMode(t *testing.T) {
 			}
 		})
 	}
-
 }
 
 func Test_createNamespaceIfNotExists(t *testing.T) {
@@ -1070,6 +1067,7 @@ func Test_createNamespaceIfNotExists(t *testing.T) {
 		assert.NoError(t, err)
 	})
 }
+
 func Test_processAppProjectEvent(t *testing.T) {
 	t.Run("Create appproject in managed mode", func(t *testing.T) {
 		ev := cloudevents.NewEvent()
@@ -1743,7 +1741,6 @@ func Test_processIncomingResourceResyncEvent(t *testing.T) {
 }
 
 func Test_processAppProjectEventRoleLine(t *testing.T) {
-
 	for _, resourceType := range []string{"applications", "applicationsets", "logs", "exec"} {
 		t.Run(fmt.Sprintf("Supported resource type %s is translated", resourceType), func(t *testing.T) {
 			input := fmt.Sprintf("p, proj:my-project:read-only, %s, get, my-project/*, allow", resourceType)
@@ -1812,7 +1809,6 @@ func Test_processAppProjectEventRoleLine(t *testing.T) {
 		result := processAppProjectEventRoleLine(input, "deployer", "agent-my-project", "my-project", "agent-ns")
 		assert.Equal(t, "p, proj:agent-my-project:deployer, applications, sync, agent-my-project/agent-ns/my-app, allow", result)
 	})
-
 }
 
 func Test_processClusterCacheInfoUpdateEvent(t *testing.T) {
@@ -2217,5 +2213,87 @@ func Test_DeleteEventOwnership_ManagedMode(t *testing.T) {
 		ev := deleteEvent(t, ownedApp("ghost", ownerPrincNs, ownerAgent))
 		// Not-found must stay a silent no-op, exactly as before the check.
 		require.NoError(t, s.processApplicationEvent(ctx, ownerAgent, &ev))
+	})
+}
+
+func Test_deleteOldPrefixedAppProject(t *testing.T) {
+	agentName := "test-agent"
+	uid := "uid-1234-abcd"
+
+	autonomousAgentProject := &v1alpha1.AppProject{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      "sample",
+			Namespace: "argocd",
+			UID:       k8stypes.UID(uid),
+		},
+	}
+
+	oldPrincipalProject := &v1alpha1.AppProject{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      agentName + "-sample",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: uid,
+			},
+		},
+	}
+
+	prefixedName, err := appproject.PrefixedName(agentName, "sample")
+	require.NoError(t, err)
+
+	principalProject := &v1alpha1.AppProject{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      prefixedName,
+			Namespace: "argocd",
+		},
+	}
+
+	t.Run("if old app project exists it gets deleted", func(t *testing.T) {
+		fac := kube.NewKubernetesFakeClientWithApps("argocd", oldPrincipalProject, principalProject)
+		s, err := NewServer(context.Background(), fac, "argocd", WithGeneratedTokenSigningKey())
+		require.NoError(t, err)
+
+		err = s.deleteOldPrefixedAppProject(context.Background(), agentName, autonomousAgentProject)
+		require.NoError(t, err)
+
+		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), agentName+"-sample", v1.GetOptions{})
+		require.True(t, k8serrors.IsNotFound(err), "the old app project still exists")
+
+		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), prefixedName, v1.GetOptions{})
+		require.NoError(t, err)
+	})
+
+	t.Run("if old app project does not exist no error is returned", func(t *testing.T) {
+		fac := kube.NewKubernetesFakeClientWithApps("argocd", principalProject)
+		s, err := NewServer(context.Background(), fac, "argocd", WithGeneratedTokenSigningKey())
+		require.NoError(t, err)
+
+		err = s.deleteOldPrefixedAppProject(context.Background(), agentName, autonomousAgentProject)
+		require.NoError(t, err)
+
+		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), prefixedName, v1.GetOptions{})
+		require.NoError(t, err)
+	})
+
+	t.Run("process app project event deletes old app project if it exists", func(t *testing.T) {
+		fac := kube.NewKubernetesFakeClientWithApps("argocd", oldPrincipalProject)
+		s, err := NewServer(context.Background(), fac, "argocd", WithGeneratedTokenSigningKey())
+		require.NoError(t, err)
+		s.setAgentMode(agentName, types.AgentModeAutonomous)
+
+		ev := cloudevents.NewEvent()
+		ev.SetDataSchema("appproject")
+		ev.SetType(event.Create.String())
+		err = ev.SetData(cloudevents.ApplicationJSON, autonomousAgentProject)
+		require.NoError(t, err)
+
+		err = s.processAppProjectEvent(context.Background(), agentName, &ev)
+		assert.NoError(t, err)
+
+		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), agentName+"-sample", v1.GetOptions{})
+		require.True(t, k8serrors.IsNotFound(err), "the old app project still exists")
+
+		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), prefixedName, v1.GetOptions{})
+		require.NoError(t, err)
 	})
 }

@@ -45,6 +45,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stypes "k8s.io/apimachinery/pkg/types"
@@ -3436,10 +3437,10 @@ func TestAppProjectDeleteRace_RevertExcludesMarkExpected(t *testing.T) {
 	projectName := hash + "-agent-autonomous" + "-sample"
 
 	const (
-		agentName   = "agent-autonomous"
-		ns          = "argocd"
-		rawName     = "sample"
-		sourceUID   = "source-uid-1112"
+		agentName = "agent-autonomous"
+		ns        = "argocd"
+		rawName   = "sample"
+		sourceUID = "source-uid-1112"
 	)
 
 	createEntered := make(chan struct{})
@@ -3457,6 +3458,12 @@ func TestAppProjectDeleteRace_RevertExcludesMarkExpected(t *testing.T) {
 		Return(&v1alpha1.AppProject{
 			ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: ns},
 		}, nil)
+	mockProjBackend.On("Get", mock.Anything, "agent-autonomous-sample", ns).Return(nil,
+		k8serrors.NewNotFound(schema.GroupResource{
+			Group:    v1alpha1.AppProjectSchemaGroupVersionKind.Group,
+			Resource: v1alpha1.AppProjectSchemaGroupVersionKind.Kind,
+		},
+			"agent-autonomous-sample"))
 
 	projectManager, err := appproject.NewAppProjectManager(mockProjBackend, ns)
 	require.NoError(t, err)
