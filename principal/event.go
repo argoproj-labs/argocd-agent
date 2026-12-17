@@ -574,6 +574,15 @@ func (s *Server) processAppProjectEvent(ctx context.Context, agentName string, e
 		// exist will not be deleted.
 		prefixedName, err := appproject.PrefixedName(agentName, incoming.Name)
 		if err != nil {
+			// The hashed scheme might be invalid so clean up old prefixed app project if this is a
+			// delete event
+			if ev.Type() == event.Delete.String() {
+				deleteErr := s.deleteOldPrefixedAppProject(ctx, agentName, incoming)
+				if deleteErr != nil {
+					return fmt.Errorf("error could not delete old prefixed app project: %w", deleteErr)
+				}
+				s.sourceCache.AppProject.Delete(incoming.UID)
+			}
 			return fmt.Errorf("could not prefix project name: %w", err)
 		}
 
@@ -1166,15 +1175,14 @@ func (s *Server) deleteOldPrefixedAppProject(ctx context.Context, agentName stri
 	deletePropagation := backend.DeletePropagationForeground
 	err = s.projectManager.Delete(ctx, oldProject, &deletePropagation)
 	if err != nil {
+		if kerrors.IsNotFound(err) {
+			return nil
+		}
 		return err
 	}
 
-	key := resources.ResourceKey{
-		Name:      oldProject.Name,
-		Namespace: oldProject.Namespace,
-		Kind:      oldProject.Kind,
-		UID:       string(oldProject.UID),
-	}
+	key := resources.NewResourceKeyFromAppProject(oldProject)
 	s.resources.Remove(agentName, key)
+	s.sourceCache.AppProject.Delete(oldProject.UID)
 	return nil
 }
