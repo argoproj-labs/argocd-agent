@@ -570,16 +570,19 @@ func (s *Server) processAppProjectEvent(ctx context.Context, agentName string, e
 	// AppProjects coming from different autonomous agents could have the same name,
 	// so we prefix the project name with the agent name
 	if agentMode.IsAutonomous() {
+		// Check prefix name beforehand so if it is invalid the old project that might still
+		// exist will not be deleted.
+		prefixedName, err := appproject.PrefixedName(agentName, incoming.Name)
+		if err != nil {
+			return fmt.Errorf("could not prefix project name: %w", err)
+		}
 
 		err = s.deleteOldPrefixedAppProject(ctx, agentName, incoming)
 		if err != nil {
 			return fmt.Errorf("could not delete old prefixed app project: %w", err)
 		}
 
-		incoming.Name, err = appproject.PrefixedName(agentName, incoming.Name)
-		if err != nil {
-			return fmt.Errorf("could not prefix project name: %w", err)
-		}
+		incoming.Name = prefixedName
 		// Set the source namespaces to allow the agent's namespace on the principal
 		incoming.Spec.SourceNamespaces = []string{agentName}
 
