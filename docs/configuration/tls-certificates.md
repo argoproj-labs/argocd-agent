@@ -428,6 +428,10 @@ Enable self-registration by setting these environment variables (or CLI flags) o
 
 ### Step 4: Configure the principal
 
+For Kustomize, use `install/kubernetes/spire/principal` on the control plane. This overlay listens on all interfaces and enables self-registration with the shared client certificate from Step 2. It clears `principal.auth` so the principal selects authentication from `principal.spire.auth-method`.
+
+If your trust domains include other workloads, restrict `principal.auth` to your agents before applying the overlay. For example, to accept only the agent in Step 6, use `spiffe-jwt:^spiffe://example[.]org/(cluster-01)$` for JWT or `mtls:uri:^spiffe://example[.]org/(cluster-01)$` for mTLS.
+
 ```yaml
 # ConfigMap (argocd-agent-params)
 principal.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
@@ -453,10 +457,14 @@ principal:
 
 ### Step 5: Configure the agent
 
+!!! important "Upgrading an existing SPIRE deployment"
+    Before rolling out the new agent, set `spire.principalID` in Helm, `agent.spire.principal-id` in the Kustomize agent ConfigMap, or `ARGOCD_AGENT_SPIRE_PRINCIPAL_ID` on the agent Deployment. Use the full SPIFFE ID from the principal's SPIRE registration entry, including its trust domain and workload path. The agent requires this setting at startup in both JWT and mTLS modes.
+
 ```yaml
 # ConfigMap (argocd-agent-params)
 agent.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
 agent.spire.auth-method: "jwt"   # or "mtls"
+agent.spire.principal-id: "spiffe://example.org/argocd/principal"
 ```
 
 When SPIRE is enabled, the agent automatically:
@@ -472,12 +480,52 @@ When SPIRE is enabled, the agent automatically:
 spire:
   enabled: true
   authMethod: "jwt"   # or "mtls"
+  principalID: "spiffe://example.org/argocd/principal"
   mountMethod: hostPath  # or "csi" for the SPIFFE CSI driver
 ```
 
+To allow multiple principal SPIFFE IDs, separate them with commas. Changing `spire.principalID` in a Helm upgrade triggers an agent rollout.
+
+#### Kustomize
+
+On the workload cluster, use `install/kubernetes/spire/agent` as a resource in your overlay. It clears `agent.creds` so the agent uses SPIRE. Both overlays default to `jwt`. For mTLS, set `principal.spire.auth-method` and `agent.spire.auth-method` to `mtls` in their respective ConfigMaps.
+
+Both overlays mount `/run/spire/agent-sockets` read-only from the local node. If you use the SPIFFE CSI driver, replace `hostPath` on the `spire-agent-socket` volume with `csi: {driver: csi.spiffe.io, readOnly: true}` in each Deployment.
+
+For example, create `workload/kustomization.yaml` at the repository root. Replace the server address and SPIFFE ID with your principal's values. The replacement copies the allowlist into a Pod annotation so applying a changed allowlist triggers a rollout.
+
+```yaml
+resources:
+- ../install/kubernetes/spire/agent
+patches:
+- patch: |-
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: argocd-agent-params
+    data:
+      agent.server.address: "principal.example.org"
+      agent.spire.principal-id: "spiffe://example.org/argocd/principal"
+replacements:
+- source:
+    kind: ConfigMap
+    name: argocd-agent-params
+    fieldPath: data.[agent.spire.principal-id]
+  targets:
+  - select:
+      kind: Deployment
+      name: argocd-agent-agent
+    fieldPaths:
+    - spec.template.metadata.annotations.[argocd-agent.argoproj-labs.io/spire-principal-id]
+    options:
+      create: true
+```
+
+If your existing overlay already configures the SPIRE socket and authentication method, keep using `install/kubernetes/agent`. The base Deployment reads `agent.spire.principal-id` from `argocd-agent-params`. If you change only the ConfigMap, restart the agent pods manually. Each agent continues to accept the previous IDs until it restarts.
+
 ### Step 6: Create SPIRE registration entries
 
-Register the principal and each agent with the SPIRE Server. The SPIFFE IDs must follow the pattern that matches the principal's auth regex.
+Reserve the configured principal SPIFFE ID for the principal workload and its replicas. Register each agent with a SPIFFE ID that matches the principal's authentication regex.
 
 !!! warning "One entry per SPIRE Agent (per node)"
     Each node runs its own SPIRE Agent with a unique SPIFFE ID. A registration entry only applies to workloads attested by the specific agent in its `parentID`. Since pods can be scheduled on any node, create one entry **per SPIRE Agent** in the cluster.
@@ -492,13 +540,13 @@ spire-server entry create \
 
 # Register an agent (on the SPIRE Server that serves the agent's cluster)
 spire-server entry create \
-  -spiffeID spiffe://example.org/argocd/agent/cluster-01 \
+  -spiffeID spiffe://example.org/cluster-01 \
   -parentID <spire-agent-spiffe-id> \
   -selector k8s:ns:<agent-namespace> \
   -selector k8s:sa:<agent-service-account>
 ```
 
-**Agent name extraction:** The principal's auth regex extracts the agent name from the SPIFFE ID. With the default regex `spiffe://[^/]+/(.+)`, the agent name from `spiffe://example.org/argocd/agent/cluster-01` would be `argocd/agent/cluster-01`. A namespace with this name must exist on the principal's cluster for Applications to be routed to this agent.
+The principal's default regex `spiffe://[^/]+/(.+)` extracts `cluster-01` from `spiffe://example.org/cluster-01`. With this regex, use a single path segment that is a valid Kubernetes namespace name. Create the corresponding namespace on the principal's cluster and include it in `principal.allowed-namespaces`.
 
 !!! note "Federated entries (JWT mode with separate trust domains)"
     If hub and spoke have different trust domains, add `-federatesWith spiffe://<other-trust-domain>` to each entry so the SVID includes the federated trust bundle.
@@ -546,8 +594,9 @@ kubectl logs deploy/argocd-agent-agent -n argocd | grep -iE "spire|auth|jwt|svid
 | `principal.spire.auth-method` | `ARGOCD_PRINCIPAL_SPIRE_AUTH_METHOD` | Authentication method: `jwt` or `mtls` |
 | `agent.spire.socket-path` | `ARGOCD_AGENT_SPIRE_AGENT_SOCKET` | SPIRE Workload API socket URI on the agent |
 | `agent.spire.auth-method` | `ARGOCD_AGENT_SPIRE_AUTH_METHOD` | Authentication method: `jwt` or `mtls` |
-| — | `ARGOCD_PRINCIPAL_ENABLE_SELF_CLUSTER_REGISTRATION` | Enable self-registration (required for SPIRE) |
-| — | `ARGOCD_PRINCIPAL_SELF_REGISTRATION_CLIENT_CERT_SECRET` | Shared client cert secret name for self-registration |
+| `agent.spire.principal-id` | `ARGOCD_AGENT_SPIRE_PRINCIPAL_ID` | Comma-separated SPIFFE IDs allowed for the principal's X.509-SVID |
+| `principal.self-registration.enabled` | `ARGOCD_PRINCIPAL_ENABLE_SELF_CLUSTER_REGISTRATION` | Enable self-registration (required for SPIRE) |
+| `principal.self-registration.client-cert-secret` | `ARGOCD_PRINCIPAL_SELF_REGISTRATION_CLIENT_CERT_SECRET` | Shared client cert secret name for self-registration |
 
 ### Comparison with Static Certificates
 

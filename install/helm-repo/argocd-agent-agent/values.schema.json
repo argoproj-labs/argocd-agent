@@ -1060,6 +1060,12 @@
           "type": "string",
           "enum": ["", "jwt", "mtls"]
         },
+        "principalID": {
+          "default": "",
+          "description": "Full SPIFFE ID of the principal workload. Required when SPIRE is enabled.",
+          "title": "principalID",
+          "type": "string"
+        },
         "socketPath": {
           "default": "unix:///run/spire/agent-sockets/spire-agent.sock",
           "description": "SPIRE Agent socket URI passed to --spire-agent-socket.",
@@ -1085,7 +1091,11 @@
         "properties": { "enabled": { "const": true } }
       },
       "then": {
-        "properties": { "authMethod": { "enum": ["jwt", "mtls"] } }
+        "required": ["principalID"],
+        "properties": {
+          "authMethod": { "enum": ["jwt", "mtls"] },
+          "principalID": { "minLength": 1 }
+        }
       },
       "title": "spire",
       "type": "object"
