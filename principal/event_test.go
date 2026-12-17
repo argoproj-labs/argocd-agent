@@ -2236,6 +2236,9 @@ func Test_deleteOldPrefixedAppProject(t *testing.T) {
 				manager.SourceUIDAnnotation: uid,
 			},
 		},
+		Spec: v1alpha1.AppProjectSpec{
+			SourceNamespaces: []string{agentName},
+		},
 	}
 
 	prefixedName, err := appproject.PrefixedName(agentName, "sample")
@@ -2245,6 +2248,9 @@ func Test_deleteOldPrefixedAppProject(t *testing.T) {
 		ObjectMeta: v1.ObjectMeta{
 			Name:      prefixedName,
 			Namespace: "argocd",
+		},
+		Spec: v1alpha1.AppProjectSpec{
+			SourceNamespaces: []string{agentName},
 		},
 	}
 
@@ -2294,6 +2300,21 @@ func Test_deleteOldPrefixedAppProject(t *testing.T) {
 		require.True(t, k8serrors.IsNotFound(err), "the old app project still exists")
 
 		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), prefixedName, v1.GetOptions{})
+		require.NoError(t, err)
+	})
+
+	t.Run("if old app project does not have the source namespace of the agent name does not delete it", func(t *testing.T) {
+		project := oldPrincipalProject.DeepCopy()
+		project.Spec.SourceNamespaces = []string{"not-agent-name"}
+
+		fac := kube.NewKubernetesFakeClientWithApps("argocd", project, principalProject)
+		s, err := NewServer(context.Background(), fac, "argocd", WithGeneratedTokenSigningKey())
+		require.NoError(t, err)
+
+		err = s.deleteOldPrefixedAppProject(context.Background(), agentName, autonomousAgentProject)
+		require.NoError(t, err)
+
+		_, err = fac.ApplicationsClientset.ArgoprojV1alpha1().AppProjects("argocd").Get(context.Background(), agentName+"-sample", v1.GetOptions{})
 		require.NoError(t, err)
 	})
 }

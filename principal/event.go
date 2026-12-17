@@ -42,7 +42,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/semaphore"
 	corev1 "k8s.io/api/core/v1"
-	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
@@ -913,17 +912,6 @@ func (s *Server) processIncomingResourceResyncEvent(ctx context.Context, agentNa
 			return err
 		}
 
-		// For autonomous agents, the agent sends RequestUpdate with the local AppProject name (e.g., "sample"),
-		// but the principal stores it with a prefixed name and a hash of the agent name to avoid collisons (e.g., "abcdefgh-agent-autonomous-sample").
-		// We need to add the prefix before looking it up locally.
-		if incoming.Kind == "AppProject" {
-			prefixedName, err := appproject.PrefixedName(agentName, incoming.Name)
-			if err != nil {
-				return fmt.Errorf("could not prefix project name: %w", err)
-			}
-			incoming.Name = prefixedName
-		}
-
 		return resyncHandler.ProcessRequestUpdateEvent(ctx, agentName, agentMode, incoming)
 	case event.EventRequestResourceResync.String():
 		if agentMode != types.AgentModeAutonomous {
@@ -1139,7 +1127,7 @@ func (s *Server) deleteOldPrefixedAppProject(ctx context.Context, agentName stri
 
 	oldProject, err := s.projectManager.Get(ctx, oldPrefixedName, s.namespace)
 	if err != nil {
-		if k8serrors.IsNotFound(err) {
+		if kerrors.IsNotFound(err) {
 			return nil
 		}
 		return err
@@ -1151,16 +1139,25 @@ func (s *Server) deleteOldPrefixedAppProject(ctx context.Context, agentName stri
 		return nil
 	}
 
-	// Return early if they do not match
+	// Return early if they do not match because this may not be the same object
 	if oldSourceUID != string(incoming.UID) {
 		return nil
 	}
 
+	// Return early if the source namespaces on the old project do not match the agent's name
+	// No source namespaces means this could be another app project so leave it alone
+	if len(oldProject.Spec.SourceNamespaces) == 0 {
+		return nil
+	}
+	if oldProject.Spec.SourceNamespaces[0] != agentName {
+		return nil
+	}
+
 	func() {
-		key := appProjectLockKey(incoming)
+		key := appProjectLockKey(oldProject)
 		s.resourceLocks.Lock(key)
 		defer s.resourceLocks.Unlock(key)
-		s.deletions.MarkExpected(incoming.UID)
+		s.deletions.MarkExpected(oldProject.UID)
 	}()
 
 	deletePropagation := backend.DeletePropagationForeground
