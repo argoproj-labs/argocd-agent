@@ -15,6 +15,9 @@ data:
   #   extracting the agent ID from client cert subject.
   # Default: ""
   agent.creds: "userpass:/app/config/creds/userpass.creds"
+  # agent.spire.principal-id: Comma-separated principal SPIFFE IDs.
+  # Required when the SPIRE Workload API socket is configured.
+  # agent.spire.principal-id: "spiffe://example.org/argocd/principal"
   # agent.tls.insecure-plaintext: Connect to the principal without TLS. Only use
   # when running behind a service mesh (e.g., Istio) that handles mTLS at
   # the sidecar level.

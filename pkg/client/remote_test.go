@@ -139,11 +139,17 @@ func (s *countingAuthServer) Authenticate(context.Context, *authapi.AuthRequest)
 	return &authapi.AuthResponse{}, nil
 }
 
+// TestSPIREPrincipalIdentity checks that WithSPIRE only accepts gRPC servers whose SPIFFE ID is
+// in the allowed principal list. It covers JWT and mTLS modes, certificate rotation, federated
+// standby principals (HA), and rejection of workloads with the wrong SPIFFE path.
 func TestSPIREPrincipalIdentity(t *testing.T) {
 	t.Run("single principal", func(t *testing.T) { testSPIREPrincipalIdentity(t, false) })
 	t.Run("HA principals", func(t *testing.T) { testSPIREPrincipalIdentity(t, true) })
 }
 
+// testSPIREPrincipalIdentity exercises principal SPIFFE ID checks against a fake gRPC server.
+// allowStandby adds a federated standby ID to the allow list; each jwt/mtls subtest swaps the
+// server workload and expects Authenticate to succeed or fail with "unexpected ID" accordingly.
 func testSPIREPrincipalIdentity(t *testing.T, allowStandby bool) {
 	principalID := spiffeid.RequireFromString("spiffe://hub.test/principal")
 	standbyID := spiffeid.RequireFromString("spiffe://federated.test/principal")

@@ -237,6 +237,8 @@ argocd-agent agent --creds="header:"
 
 In both SPIRE modes, the agent verifies the principal's X.509-SVID against its trust bundle and requires an exact match with `--spire-principal-id`. Set this flag to the full SPIFFE ID registered for your principal. The `--spire-auth-method` flag controls how the agent authenticates itself to the principal.
 
+For Kustomize, use the [SPIRE overlays](tls-certificates.md#kustomize) to mount the Workload API socket and connect the ConfigMap settings below to the principal and agent Deployments.
+
 ### JWT mode (`--spire-auth-method jwt`)
 
 Agent fetches a JWT-SVID from its local SPIRE Agent and sends it as a bearer token. Principal validates the JWT using its SPIRE JWT bundle source. Use this when each cluster has its own SPIRE Server and trust domain (federated setup).

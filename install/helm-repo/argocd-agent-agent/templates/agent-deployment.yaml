@@ -22,7 +22,11 @@ spec:
     metadata:
       labels:
         {{- include "argocd-agent-agent.selectorLabels" . | nindent 8 }}
-      {{- with .Values.podAnnotations }}
+      {{- $podAnnotations := deepCopy .Values.podAnnotations }}
+      {{- if .Values.spire.enabled }}
+      {{- $_ := set $podAnnotations "checksum/spire-principal-id" (sha256sum .Values.spire.principalID) }}
+      {{- end }}
+      {{- with $podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}

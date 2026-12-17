@@ -159,6 +159,8 @@ Full SPIFFE IDs that the agent accepts in the principal's X.509-SVID during the 
 
 **Example:** `spiffe://example.org/argocd/principal,spiffe://federated.example/argocd/principal`
 
+The Kustomize agent base reads this key from `argocd-agent-params`. See the [SPIRE overlay example](../tls-certificates.md#kustomize) for socket configuration and automatic rollouts when the allowlist changes.
+
 ### Insecure TLS
 
 | | |
