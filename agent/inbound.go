@@ -1285,6 +1285,9 @@ func (a *Agent) processIncomingGPGKey(ev *event.Event) error {
 	incomingCM.OwnerReferences = nil
 
 	if ev.Type() == event.Delete {
+		// The principal's informer sends the deleted ConfigMap with its resource version.
+		// A resync reply omits it and echoes the requested UID. Recheck that UID on
+		// each retry so a stale reply cannot delete a replacement or newly adopted ConfigMap.
 		if incomingCM.ResourceVersion == "" {
 			return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 				return a.deleteGPGKey(incomingCM, true)
