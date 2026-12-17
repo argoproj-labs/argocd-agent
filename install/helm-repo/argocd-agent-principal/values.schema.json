@@ -174,6 +174,15 @@
       "title": "healthzService",
       "type": "object"
     },
+    "deploymentAnnotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Additional annotations to add to the principal Deployment metadata.",
+      "required": [],
+      "title": "deploymentAnnotations",
+      "type": "object"
+    },
     "podAnnotations": {
       "additionalProperties": true,
       "description": "Additional annotations to add to the principal Pod.",

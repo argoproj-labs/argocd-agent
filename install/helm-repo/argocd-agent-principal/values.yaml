@@ -38,6 +38,8 @@ resources:
   requests:
     cpu: 500m
     memory: 512Mi
+# -- Additional annotations to add to the principal Deployment metadata
+deploymentAnnotations: {}
 
 ## @section Services
 # -- Main gRPC service configuration for agent connections.
