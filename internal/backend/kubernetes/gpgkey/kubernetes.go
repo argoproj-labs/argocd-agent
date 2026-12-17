@@ -16,7 +16,6 @@ package gpgkey
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/argoproj-labs/argocd-agent/internal/backend"
@@ -58,23 +57,8 @@ func (be *KubernetesBackend) Update(ctx context.Context, cm *corev1.ConfigMap) (
 	return be.kubeclient.CoreV1().ConfigMaps(cm.Namespace).Update(ctx, cm, v1.UpdateOptions{})
 }
 
-func (be *KubernetesBackend) Delete(ctx context.Context, name string, namespace string, deletionPropagation *backend.DeletionPropagation) error {
-	k8sPropagationPolicy := v1.DeletePropagationForeground
-	if deletionPropagation != nil {
-		switch *deletionPropagation {
-		case backend.DeletePropagationForeground:
-			k8sPropagationPolicy = v1.DeletePropagationForeground
-		case backend.DeletePropagationBackground:
-			k8sPropagationPolicy = v1.DeletePropagationBackground
-		case backend.DeletePropagationOrphan:
-			k8sPropagationPolicy = v1.DeletePropagationOrphan
-		default:
-			return fmt.Errorf("unexpected propagationPolicy value: '%v'", *deletionPropagation)
-		}
-	}
-	return be.kubeclient.CoreV1().ConfigMaps(namespace).Delete(ctx, name, v1.DeleteOptions{
-		PropagationPolicy: &k8sPropagationPolicy,
-	})
+func (be *KubernetesBackend) Delete(ctx context.Context, name string, namespace string, opts v1.DeleteOptions) error {
+	return be.kubeclient.CoreV1().ConfigMaps(namespace).Delete(ctx, name, opts)
 }
 
 func (be *KubernetesBackend) StartInformer(ctx context.Context) error {
