@@ -5,8 +5,10 @@ metadata:
   name: {{ include "argocd-agent-principal.fullname" . }}
   labels:
     {{- include "argocd-agent-principal.labels" . | nindent 4 }}
+  {{- with .Values.deploymentAnnotations }}
   annotations:
-    {{- toYaml .Values.deploymentAnnotations | nindent 4 }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}

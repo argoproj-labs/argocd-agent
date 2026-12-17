@@ -26,7 +26,7 @@ Kubernetes: `>=1.24.0-0`
 |-----|------|---------|-------------|
 | affinity | object | `{}` | Affinity rules for the principal Pod. |
 | configMapData | object | `{}` | Arbitrary extra keys/values merged into the params ConfigMap. Use this to set parameters not exposed by the chart without forking. |
-| deploymentAnnotations | object | `{}` | Additional annotations to add to the principal Deployment metadata (e.g. Stakater Reloader trigger annotations, which are read from workload metadata only). |
+| deploymentAnnotations | object | `{}` | Additional annotations to add to the principal Deployment metadata |
 | dnsConfig | object | `{}` | DNS config for the Pod. Only honored when `dnsPolicy` is "None". |
 | dnsPolicy | string | `""` | DNS policy for the Pod (e.g. ClusterFirst, None). Empty leaves the default. |
 | fullnameOverride | string | `""` | Override the fully-qualified resource name. |

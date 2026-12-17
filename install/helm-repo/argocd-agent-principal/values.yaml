@@ -39,7 +39,6 @@ resources:
     cpu: 500m
     memory: 512Mi
 # -- Additional annotations to add to the principal Deployment metadata
-# (e.g. Stakater Reloader trigger annotations, which are read from workload metadata only).
 deploymentAnnotations: {}
 
 ## @section Services

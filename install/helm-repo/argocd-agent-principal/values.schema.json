@@ -175,7 +175,9 @@
       "type": "object"
     },
     "deploymentAnnotations": {
-      "additionalProperties": true,
+      "additionalProperties": {
+        "type": "string"
+      },
       "description": "Additional annotations to add to the principal Deployment metadata.",
       "required": [],
       "title": "deploymentAnnotations",
@@ -694,7 +696,6 @@
     "service",
     "metricsService",
     "healthzService",
-    "deploymentAnnotations",
     "podAnnotations",
     "podLabels",
     "podSecurityContext",
