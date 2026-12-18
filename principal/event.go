@@ -27,8 +27,10 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/kube"
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/manager/application"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/internal/metrics"
 	"github.com/argoproj-labs/argocd-agent/internal/namedlock"
+	"github.com/argoproj-labs/argocd-agent/internal/resources"
 	"github.com/argoproj-labs/argocd-agent/internal/resync"
 	"github.com/argoproj-labs/argocd-agent/internal/tracing"
 	"github.com/argoproj-labs/argocd-agent/pkg/replication"
@@ -42,7 +44,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
+	ktypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/util/workqueue"
 )
@@ -219,7 +221,7 @@ func (s *Server) processApplicationEvent(ctx context.Context, agentName string, 
 		}
 
 		// AppProjects from the autonomous agents are prefixed with the agent name
-		incoming.Spec.Project, err = agentPrefixedProjectName(incoming.Spec.Project, agentName)
+		incoming.Spec.Project, err = appproject.PrefixedName(agentName, incoming.Spec.Project)
 		if err != nil {
 			return fmt.Errorf("could not prefix project name: %w", err)
 		}
@@ -553,7 +555,6 @@ func processAppProjectEventRoleLine(policyLineInputParam string, roleName string
 	}
 
 	return strings.Join(fields, ",")
-
 }
 
 func (s *Server) processAppProjectEvent(ctx context.Context, agentName string, ev *cloudevents.Event) error {
@@ -579,10 +580,28 @@ func (s *Server) processAppProjectEvent(ctx context.Context, agentName string, e
 	// AppProjects coming from different autonomous agents could have the same name,
 	// so we prefix the project name with the agent name
 	if agentMode.IsAutonomous() {
-		incoming.Name, err = agentPrefixedProjectName(incoming.Name, agentName)
+		// Check prefix name beforehand so if it is invalid the old project that might still
+		// exist will not be deleted.
+		prefixedName, err := appproject.PrefixedName(agentName, incoming.Name)
 		if err != nil {
+			// The hashed scheme might be invalid so clean up old prefixed app project if this is a
+			// delete event
+			if ev.Type() == event.Delete.String() {
+				deleteErr := s.deleteOldPrefixedAppProject(ctx, agentName, incoming)
+				if deleteErr != nil {
+					return fmt.Errorf("error could not delete old prefixed app project: %w", deleteErr)
+				}
+				s.sourceCache.AppProject.Delete(incoming.UID)
+			}
 			return fmt.Errorf("could not prefix project name: %w", err)
 		}
+
+		err = s.deleteOldPrefixedAppProject(ctx, agentName, incoming)
+		if err != nil {
+			return fmt.Errorf("could not delete old prefixed app project: %w", err)
+		}
+
+		incoming.Name = prefixedName
 		// Set the source namespaces to allow the agent's namespace on the principal
 		incoming.Spec.SourceNamespaces = []string{agentName}
 
@@ -915,17 +934,6 @@ func (s *Server) processIncomingResourceResyncEvent(ctx context.Context, agentNa
 			return err
 		}
 
-		// For autonomous agents, the agent sends RequestUpdate with the local AppProject name (e.g., "sample"),
-		// but the principal stores it with a prefixed name (e.g., "agent-autonomous-sample").
-		// We need to add the prefix before looking it up locally.
-		if agentMode == types.AgentModeAutonomous && incoming.Kind == "AppProject" {
-			prefixedName, err := agentPrefixedProjectName(incoming.Name, agentName)
-			if err != nil {
-				return fmt.Errorf("could not prefix project name: %w", err)
-			}
-			incoming.Name = prefixedName
-		}
-
 		return resyncHandler.ProcessRequestUpdateEvent(ctx, agentName, agentMode, incoming)
 	case event.EventRequestResourceResync.String():
 		if agentMode != types.AgentModeAutonomous {
@@ -1091,15 +1099,6 @@ func (s *Server) createNamespaceIfNotExist(ctx context.Context, name string) (bo
 	return false, nil
 }
 
-func agentPrefixedProjectName(project, agent string) (string, error) {
-	project = agent + "-" + project
-	if len(project) > validation.DNS1123SubdomainMaxLength {
-		return "", fmt.Errorf("agent prefixed project name cannot be longer than %d characters: %s",
-			validation.DNS1123SubdomainMaxLength, project)
-	}
-	return project, nil
-}
-
 // assertManagedAgentOwnsApp verifies that the incoming Application identified by
 // (namespace, name) is actually mapped to the authenticated managed agent agentName.
 //
@@ -1143,5 +1142,64 @@ func (s *Server) assertManagedAgentOwnsApp(ctx context.Context, agentName, names
 			agentName, namespace, name, owner)
 	}
 
+	return nil
+}
+
+// deleteOldPrefixAppProject checks to see if the old prefixed name AppProject exists.
+// Before the <agent-name-hash>-<agent-name>-<project-name> scheme was used, AppProjects
+// on an autonomous agent were set as <agent-name>-<project-name>. If you used a version
+// where that was true then on update those AppProjects with the old scheme might still exist.
+// This function deletes them by looking up the old AppProject and if it exists checking if its
+// source uid matches the incoming AppProject and if so delete the old prefixed AppProject.
+func (s *Server) deleteOldPrefixedAppProject(ctx context.Context, agentName string, incoming *v1alpha1.AppProject) error {
+	oldPrefixedName := agentName + "-" + incoming.Name
+
+	oldProject, err := s.projectManager.Get(ctx, oldPrefixedName, s.namespace)
+	if err != nil {
+		if kerrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+
+	annotations := oldProject.GetAnnotations()
+	oldSourceUID, ok := annotations[manager.SourceUIDAnnotation]
+	if !ok {
+		return nil
+	}
+
+	// Return early if they do not match because this may not be the same object
+	if oldSourceUID != string(incoming.UID) {
+		return nil
+	}
+
+	// Return early if the source namespaces on the old project do not match the agent's name
+	// No source namespaces means this could be another app project so leave it alone
+	if len(oldProject.Spec.SourceNamespaces) == 0 {
+		return nil
+	}
+	if oldProject.Spec.SourceNamespaces[0] != agentName {
+		return nil
+	}
+
+	func() {
+		key := appProjectLockKey(oldProject)
+		s.resourceLocks.Lock(key)
+		defer s.resourceLocks.Unlock(key)
+		s.deletions.MarkExpected(ktypes.UID(oldSourceUID))
+	}()
+
+	deletePropagation := backend.DeletePropagationForeground
+	err = s.projectManager.Delete(ctx, oldProject, &deletePropagation)
+	if err != nil {
+		if kerrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+
+	key := resources.NewResourceKeyFromAppProject(oldProject)
+	s.resources.Remove(agentName, key)
+	s.sourceCache.AppProject.Delete(oldProject.UID)
 	return nil
 }
