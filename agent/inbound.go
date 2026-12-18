@@ -1508,9 +1508,7 @@ func (a *Agent) ensureNamespaceExists(namespace string) error {
 
 	// Create the namespace
 	ns := &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: namespace,
-		},
+		Name: namespace,
 	}
 
 	_, err = a.kubeClient.Clientset.CoreV1().Namespaces().Create(a.context, ns, metav1.CreateOptions{})

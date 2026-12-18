@@ -36,16 +36,12 @@ import (
 
 var apps []*v1alpha1.Application = []*v1alpha1.Application{
 	{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test1",
-			Namespace: "argocd",
-		},
+		Name:      "test1",
+		Namespace: "argocd",
 	},
 	{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test2",
-			Namespace: "other",
-		},
+		Name:      "test2",
+		Namespace: "other",
 	},
 }
 

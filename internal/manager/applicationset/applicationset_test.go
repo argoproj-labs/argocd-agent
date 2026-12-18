@@ -25,7 +25,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ktypes "k8s.io/apimachinery/pkg/types"
 )
@@ -78,11 +77,9 @@ func (m *mockBackend) EnsureSynced(d time.Duration) error {
 
 func newTestAppSet(name, namespace string, uid ktypes.UID) *v1alpha1.ApplicationSet {
 	return &v1alpha1.ApplicationSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-			UID:       uid,
-		},
+		Name:      name,
+		Namespace: namespace,
+		UID:       uid,
 	}
 }
 

@@ -53,7 +53,6 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	kubefake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
@@ -135,11 +134,9 @@ func Test_ServerWithTLSConfig(t *testing.T) {
 
 		certPEM, keyPEM := fakecerts.CreateSelfSignedCert(t, "rsa", templ)
 		tlsSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Namespace: testNamespace,
-				Name:      testSecretName,
-			},
-			Type: corev1.SecretTypeTLS,
+			Namespace: testNamespace,
+			Name:      testSecretName,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": certPEM,
 				"tls.key": keyPEM,
@@ -349,8 +346,7 @@ func Test_RunHandlersOnConnect(t *testing.T) {
 		return nil
 	}}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	go s.RunHandlersOnConnect(ctx)
 
@@ -413,7 +409,7 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 	// generateAppProject returns a simple AppProject with the given name, which allows Applications (et al) from agent namespace
 	generateAppProject := func(name string) v1alpha1.AppProject {
 		return v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+			Name: name, Namespace: ns,
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations: []v1alpha1.ApplicationDestination{
 					{Name: agentName, Namespace: "*", Server: "*"},
@@ -426,12 +422,10 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 	// generateRepoSecret returns an simple Argo CD repository Secret for a given project
 	generateRepoSecret := func(name, projectName string) corev1.Secret {
 		return corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      name,
-				Namespace: ns,
-				Labels: map[string]string{
-					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-				},
+			Name:      name,
+			Namespace: ns,
+			Labels: map[string]string{
+				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 			},
 			Data: map[string][]byte{
 				"project": []byte(projectName),
@@ -462,7 +456,7 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 
 	t.Run("skips project that does not match the agent", func(t *testing.T) {
 		proj := v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "proj1", Namespace: ns},
+			Name: "proj1", Namespace: ns,
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations: []v1alpha1.ApplicationDestination{
 					{Name: "other-agent", Namespace: "*", Server: "*"},
@@ -566,12 +560,10 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 	t.Run("sends repo-creds for matching project", func(t *testing.T) {
 		proj := generateAppProject("proj1")
 		repoCreds := corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "creds1",
-				Namespace: ns,
-				Labels: map[string]string{
-					common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
-				},
+			Name:      "creds1",
+			Namespace: ns,
+			Labels: map[string]string{
+				common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
 			},
 			Data: map[string][]byte{
 				"project": []byte("proj1"),
@@ -629,7 +621,7 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 
 	t.Run("sends projects and repos for wildcard destination match", func(t *testing.T) {
 		proj := v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "proj1", Namespace: ns},
+			Name: "proj1", Namespace: ns,
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations: []v1alpha1.ApplicationDestination{
 					{Name: "test-*", Namespace: "*", Server: "*"},
@@ -730,11 +722,9 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 
 		mockGPGBackend := mocks.NewGPGKey(t)
 		gpgCM := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      common.ArgoCDGPGKeysConfigMapName,
-				Namespace: ns,
-			},
-			Data: map[string]string{"key1": "data1"},
+			Name:      common.ArgoCDGPGKeysConfigMapName,
+			Namespace: ns,
+			Data:      map[string]string{"key1": "data1"},
 		}
 		mockGPGBackend.On("Get", mock.Anything, common.ArgoCDGPGKeysConfigMapName, ns).Return(gpgCM, nil)
 
@@ -766,12 +756,10 @@ func Test_SendCurrentStateToAgent(t *testing.T) {
 
 		mockGPGBackend := mocks.NewGPGKey(t)
 		gpgCM := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      common.ArgoCDGPGKeysConfigMapName,
-				Namespace: ns,
-				Labels:    map[string]string{config.SkipSyncLabel: "true"},
-			},
-			Data: map[string]string{"key1": "data1"},
+			Name:      common.ArgoCDGPGKeysConfigMapName,
+			Namespace: ns,
+			Labels:    map[string]string{config.SkipSyncLabel: "true"},
+			Data:      map[string]string{"key1": "data1"},
 		}
 		mockGPGBackend.On("Get", mock.Anything, common.ArgoCDGPGKeysConfigMapName, ns).Return(gpgCM, nil)
 
@@ -987,16 +975,16 @@ func Test_resyncAppsForAgent(t *testing.T) {
 
 		apps := []v1alpha1.Application{
 			{
-				ObjectMeta: metav1.ObjectMeta{Name: "app1", Namespace: "agent1"},
-				Spec:       v1alpha1.ApplicationSpec{Project: "default"},
+				Name: "app1", Namespace: "agent1",
+				Spec: v1alpha1.ApplicationSpec{Project: "default"},
 			},
 			{
-				ObjectMeta: metav1.ObjectMeta{Name: "app2", Namespace: "agent2"},
-				Spec:       v1alpha1.ApplicationSpec{Project: "default"},
+				Name: "app2", Namespace: "agent2",
+				Spec: v1alpha1.ApplicationSpec{Project: "default"},
 			},
 			{
-				ObjectMeta: metav1.ObjectMeta{Name: "app3", Namespace: "agent1"},
-				Spec:       v1alpha1.ApplicationSpec{Project: "default"},
+				Name: "app3", Namespace: "agent1",
+				Spec: v1alpha1.ApplicationSpec{Project: "default"},
 			},
 		}
 		mockAppBackend.On("List", mock.Anything, mock.Anything).Return(apps, nil)
@@ -1037,12 +1025,12 @@ func Test_resyncAppsForAgent(t *testing.T) {
 
 		apps := []v1alpha1.Application{
 			{
-				ObjectMeta: metav1.ObjectMeta{Name: "app1", Namespace: "argocd"},
-				Spec:       v1alpha1.ApplicationSpec{Project: "default", Destination: v1alpha1.ApplicationDestination{Name: "target-cluster"}},
+				Name: "app1", Namespace: "argocd",
+				Spec: v1alpha1.ApplicationSpec{Project: "default", Destination: v1alpha1.ApplicationDestination{Name: "target-cluster"}},
 			},
 			{
-				ObjectMeta: metav1.ObjectMeta{Name: "app2", Namespace: "argocd"},
-				Spec:       v1alpha1.ApplicationSpec{Project: "default", Destination: v1alpha1.ApplicationDestination{Name: "other-cluster"}},
+				Name: "app2", Namespace: "argocd",
+				Spec: v1alpha1.ApplicationSpec{Project: "default", Destination: v1alpha1.ApplicationDestination{Name: "other-cluster"}},
 			},
 		}
 		mockAppBackend.On("List", mock.Anything, mock.Anything).Return(apps, nil)

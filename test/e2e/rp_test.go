@@ -185,10 +185,8 @@ func (suite *ResourceProxyTestSuite) validateResourceProxyViaArgoAPI(argoClient 
 	requires := suite.Require()
 	// Create a managed application in the principal's cluster
 	app := v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      appName,
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      appName,
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{
@@ -554,10 +552,8 @@ func (suite *ResourceProxyTestSuite) Test_ResourceProxy_ResourceActions() {
 
 	// Create a managed application in the principal's cluster
 	app := v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      appName,
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      appName,
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{

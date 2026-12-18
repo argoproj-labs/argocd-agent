@@ -39,10 +39,8 @@ func (suite *RepositoryTestSuite) Test_Repository_Managed() {
 
 	// Create an appProject on the principal's cluster
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -68,12 +66,10 @@ func (suite *RepositoryTestSuite) Test_Repository_Managed() {
 
 	// Create a repository on the principal's cluster
 	sourceRepo := corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-			},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 		},
 		Data: map[string][]byte{
 			"project": []byte("sample"),
@@ -148,12 +144,10 @@ func (suite *RepositoryTestSuite) Test_Repository_Late_AppProjectCreation() {
 
 	// Create a repository on the principal's cluster
 	sourceRepo := corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-			},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 		},
 		Data: map[string][]byte{
 			"project": []byte("sample"),
@@ -174,10 +168,8 @@ func (suite *RepositoryTestSuite) Test_Repository_Late_AppProjectCreation() {
 
 	// Create the appProject on the principal's cluster
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -230,10 +222,8 @@ func (suite *RepositoryTestSuite) Test_Repository_AppProjectUpdate() {
 
 	// Create an appProject on the principal's cluster
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -260,12 +250,10 @@ func (suite *RepositoryTestSuite) Test_Repository_AppProjectUpdate() {
 
 	// Create a repository on the principal's cluster
 	sourceRepo := corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-			},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 		},
 		Data: map[string][]byte{
 			"project": []byte("sample"),
@@ -310,10 +298,8 @@ func (suite *RepositoryTestSuite) Test_Repository_Change_AppProject() {
 
 	// Create an appProject on the principal's cluster
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -339,12 +325,10 @@ func (suite *RepositoryTestSuite) Test_Repository_Change_AppProject() {
 
 	// Create a repository on the principal's cluster
 	sourceRepo := corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-			},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 		},
 		Data: map[string][]byte{
 			"project": []byte("sample"),
@@ -399,10 +383,8 @@ func (suite *RepositoryTestSuite) Test_Repository_Change_Reference_SameAgent() {
 
 	// Create an appProject on the principal's cluster
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -428,12 +410,10 @@ func (suite *RepositoryTestSuite) Test_Repository_Change_Reference_SameAgent() {
 
 	// Create a repository on the principal's cluster
 	sourceRepo := corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-			},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 		},
 		Data: map[string][]byte{
 			"project": []byte("sample"),
@@ -460,10 +440,8 @@ func (suite *RepositoryTestSuite) Test_Repository_Change_Reference_SameAgent() {
 
 	// Update the reference to a new appProject
 	appProject2 := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample2",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample2",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{

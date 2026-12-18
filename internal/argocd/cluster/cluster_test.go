@@ -333,11 +333,9 @@ func Test_CreateClusterWithBearerToken(t *testing.T) {
 	createClientCertSecret := func(t *testing.T, kubeclient *fake.Clientset) {
 		t.Helper()
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      testClientCertSecretName,
-				Namespace: testNamespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      testClientCertSecretName,
+			Namespace: testNamespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"tls.key": []byte("test-key-data"),
@@ -435,10 +433,8 @@ func Test_CreateClusterWithBearerToken(t *testing.T) {
 	t.Run("Returns nil when secret already exists", func(t *testing.T) {
 		// Create existing cluster secret
 		existingSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: testNamespace,
-			},
+			Name:      "cluster-test-agent",
+			Namespace: testNamespace,
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(existingSecret)
 		createClientCertSecret(t, kubeclient)
@@ -463,10 +459,8 @@ func Test_GetBearerTokenFromSecret(t *testing.T) {
 			},
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: "argocd",
-			},
+			Name:      "cluster-test-agent",
+			Namespace: "argocd",
 		}
 		require.NoError(t, ClusterToSecret(cluster, secret))
 
@@ -487,11 +481,9 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Reads client cert from secret successfully", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"tls.key": []byte("test-key-data"),
@@ -517,10 +509,8 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Returns error when tls.crt is missing", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.key": []byte("test-key-data"),
 				"ca.crt":  []byte("test-ca-data"),
@@ -535,10 +525,8 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Returns error when tls.key is missing", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"ca.crt":  []byte("test-ca-data"),
@@ -553,20 +541,16 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Falls back to principal CA when ca.crt is missing", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"tls.key": []byte("test-key-data"),
 			},
 		}
 		caSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      config.SecretNamePrincipalCA,
-				Namespace: testNamespace,
-			},
+			Name:      config.SecretNamePrincipalCA,
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("principal-ca-data"),
 			},
@@ -582,10 +566,8 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Returns error when ca.crt missing and principal CA secret not found", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"tls.key": []byte("test-key-data"),
@@ -601,21 +583,17 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Returns error when ca.crt missing and principal CA secret has no tls.crt", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"tls.key": []byte("test-key-data"),
 			},
 		}
 		caSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      config.SecretNamePrincipalCA,
-				Namespace: testNamespace,
-			},
-			Data: map[string][]byte{},
+			Name:      config.SecretNamePrincipalCA,
+			Namespace: testNamespace,
+			Data:      map[string][]byte{},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret, caSecret)
 
@@ -627,20 +605,16 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Returns error when ca.crt missing and principal CA secret has empty tls.crt", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"tls.key": []byte("test-key-data"),
 			},
 		}
 		caSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      config.SecretNamePrincipalCA,
-				Namespace: testNamespace,
-			},
+			Name:      config.SecretNamePrincipalCA,
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte(""),
 			},
@@ -655,10 +629,8 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 
 	t.Run("Falls back to principal CA when ca.crt is present but empty", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-client-cert",
-				Namespace: testNamespace,
-			},
+			Name:      "test-client-cert",
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("test-cert-data"),
 				"tls.key": []byte("test-key-data"),
@@ -666,10 +638,8 @@ func Test_ReadClientCertFromSecret(t *testing.T) {
 			},
 		}
 		caSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      config.SecretNamePrincipalCA,
-				Namespace: testNamespace,
-			},
+			Name:      config.SecretNamePrincipalCA,
+			Namespace: testNamespace,
 			Data: map[string][]byte{
 				"tls.crt": []byte("principal-ca-data"),
 			},
@@ -690,15 +660,13 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Updates fixed and custom labels when they differ", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   "wrong-agent",
-					LabelKeySelfRegisteredCluster: "false",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-					"env":                         "old",
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   "wrong-agent",
+				LabelKeySelfRegisteredCluster: "false",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
+				"env":                         "old",
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -714,14 +682,12 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Returns unchanged when labels already match", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   agentName,
-					LabelKeySelfRegisteredCluster: "true",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   agentName,
+				LabelKeySelfRegisteredCluster: "true",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -733,19 +699,17 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Removes custom labels no longer in configuration", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Annotations: map[string]string{
-					AnnotationOwnedClusterSecretLabels: "env,retired",
-				},
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   agentName,
-					LabelKeySelfRegisteredCluster: "true",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-					"env":                         "prod",
-					"retired":                     "true",
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Annotations: map[string]string{
+				AnnotationOwnedClusterSecretLabels: "env,retired",
+			},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   agentName,
+				LabelKeySelfRegisteredCluster: "true",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
+				"env":                         "prod",
+				"retired":                     "true",
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -760,16 +724,14 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Does not remove unowned labels when ownership annotation is missing", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   agentName,
-					LabelKeySelfRegisteredCluster: "true",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-					"env":                         "prod",
-					"retired":                     "true",
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   agentName,
+				LabelKeySelfRegisteredCluster: "true",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
+				"env":                         "prod",
+				"retired":                     "true",
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -784,19 +746,17 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Preserves third-party labels not owned by the agent", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Annotations: map[string]string{
-					AnnotationOwnedClusterSecretLabels: "env",
-				},
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   agentName,
-					LabelKeySelfRegisteredCluster: "true",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-					"env":                         "prod",
-					"third-party/label":           "keep-me",
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Annotations: map[string]string{
+				AnnotationOwnedClusterSecretLabels: "env",
+			},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   agentName,
+				LabelKeySelfRegisteredCluster: "true",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
+				"env":                         "prod",
+				"third-party/label":           "keep-me",
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -810,18 +770,16 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Removes ownership annotation when all custom labels are cleared", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Annotations: map[string]string{
-					AnnotationOwnedClusterSecretLabels: "env",
-				},
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   agentName,
-					LabelKeySelfRegisteredCluster: "true",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-					"env":                         "prod",
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Annotations: map[string]string{
+				AnnotationOwnedClusterSecretLabels: "env",
+			},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   agentName,
+				LabelKeySelfRegisteredCluster: "true",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
+				"env":                         "prod",
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -835,14 +793,12 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Ignores custom labels that would override managed labels", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   agentName,
-					LabelKeySelfRegisteredCluster: "true",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   agentName,
+				LabelKeySelfRegisteredCluster: "true",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -862,14 +818,12 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Applies custom label when configured value is empty", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   agentName,
-					LabelKeySelfRegisteredCluster: "true",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   agentName,
+				LabelKeySelfRegisteredCluster: "true",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -884,14 +838,12 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 
 	t.Run("Retries on conflict and succeeds on second attempt", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      GetClusterSecretName(agentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping:   "wrong-agent",
-					LabelKeySelfRegisteredCluster: "false",
-					common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-				},
+			Name:      GetClusterSecretName(agentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping:   "wrong-agent",
+				LabelKeySelfRegisteredCluster: "false",
+				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
 			},
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
@@ -924,12 +876,10 @@ func Test_ApplyClusterSecretLabels(t *testing.T) {
 func Test_IsClusterSelfRegistered(t *testing.T) {
 	t.Run("Returns true for self-registered cluster", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					LabelKeySelfRegisteredCluster: "true",
-				},
+			Name:      "cluster-test-agent",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				LabelKeySelfRegisteredCluster: "true",
 			},
 		}
 
@@ -938,12 +888,10 @@ func Test_IsClusterSelfRegistered(t *testing.T) {
 
 	t.Run("Returns false for manually created cluster", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "test-agent",
-				},
+			Name:      "cluster-test-agent",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "test-agent",
 			},
 		}
 
@@ -956,10 +904,8 @@ func Test_IsClusterSelfRegistered(t *testing.T) {
 
 	t.Run("Returns false for secret with nil labels", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: "argocd",
-			},
+			Name:      "cluster-test-agent",
+			Namespace: "argocd",
 		}
 
 		require.False(t, IsClusterSelfRegistered(secret))
@@ -971,10 +917,8 @@ func Test_GetClusterSecret(t *testing.T) {
 
 	t.Run("Returns secret when it exists", func(t *testing.T) {
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: testNamespace,
-			},
+			Name:      "cluster-test-agent",
+			Namespace: testNamespace,
 		}
 		kubeclient := kube.NewFakeClientsetWithResources(secret)
 
@@ -1006,10 +950,8 @@ func Test_UpdateClusterBearerTokenFromSecret(t *testing.T) {
 			},
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: testNamespace,
-			},
+			Name:      "cluster-test-agent",
+			Namespace: testNamespace,
 		}
 		require.NoError(t, ClusterToSecret(cluster, secret))
 
@@ -1038,10 +980,8 @@ func Test_UpdateClusterBearerTokenFromSecret(t *testing.T) {
 			},
 		}
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "cluster-test-agent",
-				Namespace: testNamespace,
-			},
+			Name:      "cluster-test-agent",
+			Namespace: testNamespace,
 		}
 		require.NoError(t, ClusterToSecret(cluster, secret))
 

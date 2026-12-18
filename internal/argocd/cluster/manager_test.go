@@ -46,10 +46,8 @@ func Test_StartStop(t *testing.T) {
 
 	// Add the required Redis secret for cluster cache functionality
 	redisSecret := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-redis",
-			Namespace: "argocd",
-		},
+		Name:      "argocd-redis",
+		Namespace: "argocd",
 		Data: map[string][]byte{
 			"auth": []byte(uuid.NewString()),
 		},
@@ -67,10 +65,8 @@ func Test_StartStop(t *testing.T) {
 func Test_onClusterAdd(t *testing.T) {
 	// Add the required Redis secret for cluster cache functionality
 	redisSecret := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-redis",
-			Namespace: "argocd",
-		},
+		Name:      "argocd-redis",
+		Namespace: "argocd",
 		Data: map[string][]byte{
 			"auth": []byte(uuid.NewString()),
 		},
@@ -178,15 +174,13 @@ func Test_onClusterAdd(t *testing.T) {
 func newSelfRegisteredClusterSecret(t *testing.T, name string) *v1.Secret {
 	t.Helper()
 	return &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            name,
-			Namespace:       "argocd",
-			UID:             k8stypes.UID("uid-" + name),
-			ResourceVersion: "1",
-			Labels: map[string]string{
-				common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
-				LabelKeySelfRegisteredCluster: "true",
-			},
+		Name:            name,
+		Namespace:       "argocd",
+		UID:             k8stypes.UID("uid-" + name),
+		ResourceVersion: "1",
+		Labels: map[string]string{
+			common.LabelKeySecretType:     common.LabelValueSecretTypeCluster,
+			LabelKeySelfRegisteredCluster: "true",
 		},
 		Data: map[string][]byte{"server": []byte("https://example.com")},
 	}
@@ -196,12 +190,10 @@ func TestGetClusterSecrets(t *testing.T) {
 	selfReg := newSelfRegisteredClusterSecret(t, "cluster-agent-a")
 
 	manualCluster := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "cluster-manual",
-			Namespace: "argocd",
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
-			},
+		Name:      "cluster-manual",
+		Namespace: "argocd",
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
 		},
 	}
 

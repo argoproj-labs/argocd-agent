@@ -23,7 +23,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -76,10 +75,8 @@ func TestRevertUserInitiatedDeletion(t *testing.T) {
 
 		// No annotation -> no recreate
 		app := &argoapp.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "app",
-				Namespace: "ns",
-			},
+			Name:      "app",
+			Namespace: "ns",
 		}
 		mgr := &fakeManager[*argoapp.Application]{}
 		deletions := NewDeletionTracker()
@@ -113,12 +110,10 @@ func TestRevertUserInitiatedDeletion(t *testing.T) {
 		requires := require.New(t)
 
 		app := &argoapp.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "app",
-				Namespace: "ns",
-				Annotations: map[string]string{
-					SourceUIDAnnotation: string(types.UID("u3")),
-				},
+			Name:      "app",
+			Namespace: "ns",
+			Annotations: map[string]string{
+				SourceUIDAnnotation: string(types.UID("u3")),
 			},
 			Status: argoapp.ApplicationStatus{
 				OperationState: &argoapp.OperationState{
@@ -144,10 +139,8 @@ func TestRevertUserInitiatedDeletion(t *testing.T) {
 		requires := require.New(t)
 
 		proj := &argoapp.AppProject{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "proj",
-				Namespace: "argocd",
-			},
+			Name:      "proj",
+			Namespace: "argocd",
 		}
 		deletions := NewDeletionTracker()
 		mgr := &fakeManager[*argoapp.AppProject]{}
@@ -179,10 +172,8 @@ func TestRevertUserInitiatedDeletion(t *testing.T) {
 		requires := require.New(t)
 
 		repo := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "repo",
-				Namespace: "argocd",
-			},
+			Name:      "repo",
+			Namespace: "argocd",
 		}
 		deletions := NewDeletionTracker()
 		mgr := &fakeManager[*corev1.Secret]{}

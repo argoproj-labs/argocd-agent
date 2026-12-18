@@ -214,7 +214,7 @@ func (env *FakeSpireEnvironment) WriteEnvVarsWithAuthMethod(authMethod string) e
 }
 
 // VerifyAgentConnected waits until the given agent reports a successful connection to the principal.
-func VerifyAgentConnected(t testing.TB, agentName string, clusterDetails *ClusterDetails, msgAndArgs ...interface{}) {
+func VerifyAgentConnected(t testing.TB, agentName string, clusterDetails *ClusterDetails, msgAndArgs ...any) {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		return HasConnectionStatus(agentName, argoapp.ConnectionState{
@@ -247,10 +247,8 @@ func backupSecret(ctx context.Context, client KubeClient, name, namespace string
 
 func deleteSecret(ctx context.Context, client KubeClient, name, namespace string) error {
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 	}
 	err := client.Delete(ctx, secret, metav1.DeleteOptions{})
 	if errors.IsNotFound(err) {

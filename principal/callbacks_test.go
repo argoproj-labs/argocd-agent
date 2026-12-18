@@ -510,11 +510,9 @@ func TestServer_newRepositoryCallback(t *testing.T) {
 		{
 			name: "successful repository creation with single agent",
 			repositorySecret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					UID:       "repo-uid-123",
-				},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				UID:       "repo-uid-123",
 				Data: map[string][]byte{
 					"project": []byte("default"),
 					"url":     []byte("https://github.com/example/repo.git"),
@@ -526,10 +524,8 @@ func TestServer_newRepositoryCallback(t *testing.T) {
 			},
 			projectSetup: func(mockProjectBackend *mocks.AppProject) {
 				project := &v1alpha1.AppProject{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "default",
-						Namespace: "argocd",
-					},
+					Name:      "default",
+					Namespace: "argocd",
 					Spec: v1alpha1.AppProjectSpec{
 						Destinations: []v1alpha1.ApplicationDestination{
 							{Name: "agent1"},
@@ -546,11 +542,9 @@ func TestServer_newRepositoryCallback(t *testing.T) {
 		{
 			name: "repository without project data should skip",
 			repositorySecret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					UID:       "repo-uid-123",
-				},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				UID:       "repo-uid-123",
 				Data: map[string][]byte{
 					"url": []byte("https://github.com/example/repo.git"),
 					// no "project" key
@@ -567,11 +561,9 @@ func TestServer_newRepositoryCallback(t *testing.T) {
 		{
 			name: "repository with multiple matching agents",
 			repositorySecret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "multi-agent-repo",
-					Namespace: "argocd",
-					UID:       "repo-uid-456",
-				},
+				Name:      "multi-agent-repo",
+				Namespace: "argocd",
+				UID:       "repo-uid-456",
 				Data: map[string][]byte{
 					"project": []byte("multi-agent-project"),
 					"url":     []byte("https://github.com/example/multi-repo.git"),
@@ -584,10 +576,8 @@ func TestServer_newRepositoryCallback(t *testing.T) {
 			},
 			projectSetup: func(mockProjectBackend *mocks.AppProject) {
 				project := &v1alpha1.AppProject{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "multi-agent-project",
-						Namespace: "argocd",
-					},
+					Name:      "multi-agent-project",
+					Namespace: "argocd",
 					Spec: v1alpha1.AppProjectSpec{
 						Destinations: []v1alpha1.ApplicationDestination{
 							{Name: "agent*"},
@@ -604,11 +594,9 @@ func TestServer_newRepositoryCallback(t *testing.T) {
 		{
 			name: "project not found should return early",
 			repositorySecret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "orphaned-repo",
-					Namespace: "argocd",
-					UID:       "repo-uid-789",
-				},
+				Name:      "orphaned-repo",
+				Namespace: "argocd",
+				UID:       "repo-uid-789",
 				Data: map[string][]byte{
 					"project": []byte("nonexistent-project"),
 					"url":     []byte("https://github.com/example/orphaned.git"),
@@ -707,8 +695,8 @@ func TestServer_syncRepositoryUpdatesToAgents(t *testing.T) {
 	// Helper to create a secret with project
 	createSecret := func(project string) *corev1.Secret {
 		return &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "argocd"},
-			Data:       map[string][]byte{"project": []byte(project), "url": []byte("https://example.com/repo.git")},
+			Name: "test-repo", Namespace: "argocd",
+			Data: map[string][]byte{"project": []byte(project), "url": []byte("https://example.com/repo.git")},
 		}
 	}
 
@@ -719,8 +707,8 @@ func TestServer_syncRepositoryUpdatesToAgents(t *testing.T) {
 			destinations = append(destinations, v1alpha1.ApplicationDestination{Name: agent})
 		}
 		return &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "argocd"},
-			Spec:       v1alpha1.AppProjectSpec{Destinations: destinations, SourceNamespaces: agents},
+			Name: name, Namespace: "argocd",
+			Spec: v1alpha1.AppProjectSpec{Destinations: destinations, SourceNamespaces: agents},
 		}
 	}
 
@@ -850,8 +838,8 @@ func TestServer_syncRepositoryUpdatesToAgents(t *testing.T) {
 		s.queues.Create("agent1")
 
 		oldSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "argocd"},
-			Data:       map[string][]byte{"url": []byte("https://example.com/repo.git")}, // No project field
+			Name: "test-repo", Namespace: "argocd",
+			Data: map[string][]byte{"url": []byte("https://example.com/repo.git")}, // No project field
 		}
 		newSecret := createSecret("new-project")
 		logCtx := logrus.WithField("test", "missing-project")
@@ -881,8 +869,8 @@ func TestServer_syncRepositoryUpdatesToAgents(t *testing.T) {
 
 		// Malformed new secret - function should return early
 		newSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "argocd"},
-			Data:       map[string][]byte{"url": []byte("https://example.com/repo.git")}, // No project field
+			Name: "test-repo", Namespace: "argocd",
+			Data: map[string][]byte{"url": []byte("https://example.com/repo.git")}, // No project field
 		}
 		logCtx := logrus.WithField("test", "missing-project")
 
@@ -898,8 +886,8 @@ func TestServer_deleteRepositoryCallback(t *testing.T) {
 	// Helper to create a secret with project
 	createSecret := func(name, project string) *corev1.Secret {
 		return &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "argocd"},
-			Data:       map[string][]byte{"project": []byte(project), "url": []byte("https://example.com/repo.git")},
+			Name: name, Namespace: "argocd",
+			Data: map[string][]byte{"project": []byte(project), "url": []byte("https://example.com/repo.git")},
 		}
 	}
 
@@ -910,8 +898,8 @@ func TestServer_deleteRepositoryCallback(t *testing.T) {
 			destinations = append(destinations, v1alpha1.ApplicationDestination{Name: agent})
 		}
 		return &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "argocd"},
-			Spec:       v1alpha1.AppProjectSpec{Destinations: destinations, SourceNamespaces: agents},
+			Name: name, Namespace: "argocd",
+			Spec: v1alpha1.AppProjectSpec{Destinations: destinations, SourceNamespaces: agents},
 		}
 	}
 
@@ -1046,8 +1034,8 @@ func TestServer_deleteRepositoryCallback(t *testing.T) {
 		s.queues.Create("agent1")
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "argocd"},
-			Data:       map[string][]byte{"url": []byte("https://example.com/repo.git")}, // No project field
+			Name: "test-repo", Namespace: "argocd",
+			Data: map[string][]byte{"url": []byte("https://example.com/repo.git")}, // No project field
 		}
 
 		// Setup some existing state that should remain unchanged
@@ -1076,13 +1064,11 @@ func TestServer_deleteAppCallback_AutonomousAgent(t *testing.T) {
 		{
 			name: "legitimate deletion from autonomous agent - should allow",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "autonomous-agent",
-					UID:       "app-uid-123",
-					Annotations: map[string]string{
-						manager.SourceUIDAnnotation: "source-uid-456",
-					},
+				Name:      "test-app",
+				Namespace: "autonomous-agent",
+				UID:       "app-uid-123",
+				Annotations: map[string]string{
+					manager.SourceUIDAnnotation: "source-uid-456",
 				},
 				Spec: v1alpha1.ApplicationSpec{
 					Project: "default",
@@ -1097,13 +1083,11 @@ func TestServer_deleteAppCallback_AutonomousAgent(t *testing.T) {
 		{
 			name: "unauthorized deletion by user - should recreate",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "autonomous-agent",
-					UID:       "app-uid-123",
-					Annotations: map[string]string{
-						manager.SourceUIDAnnotation: "source-uid-456",
-					},
+				Name:      "test-app",
+				Namespace: "autonomous-agent",
+				UID:       "app-uid-123",
+				Annotations: map[string]string{
+					manager.SourceUIDAnnotation: "source-uid-456",
 				},
 				Spec: v1alpha1.ApplicationSpec{
 					Project: "default",
@@ -1119,24 +1103,20 @@ func TestServer_deleteAppCallback_AutonomousAgent(t *testing.T) {
 						app.ResourceVersion == "" &&
 						app.DeletionTimestamp == nil
 				})).Return(&v1alpha1.Application{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-app",
-						Namespace: "autonomous-agent",
-						UID:       "new-uid-789",
-					},
+					Name:      "test-app",
+					Namespace: "autonomous-agent",
+					UID:       "new-uid-789",
 				}, nil)
 			},
 		},
 		{
 			name: "unauthorized deletion with recreation failure",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "autonomous-agent",
-					UID:       "app-uid-123",
-					Annotations: map[string]string{
-						manager.SourceUIDAnnotation: "source-uid-456",
-					},
+				Name:      "test-app",
+				Namespace: "autonomous-agent",
+				UID:       "app-uid-123",
+				Annotations: map[string]string{
+					manager.SourceUIDAnnotation: "source-uid-456",
 				},
 				Spec: v1alpha1.ApplicationSpec{
 					Project: "default",
@@ -1248,10 +1228,8 @@ func TestServer_deleteAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-app",
-				Namespace: "managed-agent",
-			},
+			Name:      "test-app",
+			Namespace: "managed-agent",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
@@ -1369,10 +1347,8 @@ func TestServer_deleteAppCallback(t *testing.T) {
 		}
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-app",
-				Namespace: "deregistered-agent",
-			},
+			Name:      "test-app",
+			Namespace: "deregistered-agent",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
@@ -1396,10 +1372,8 @@ func TestServer_newAppCallback(t *testing.T) {
 		}
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-app",
-				Namespace: "managed-agent",
-			},
+			Name:      "test-app",
+			Namespace: "managed-agent",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
@@ -1488,10 +1462,8 @@ func TestServer_newAppCallback(t *testing.T) {
 		}
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-app",
-				Namespace: "fallback-agent",
-			},
+			Name:      "test-app",
+			Namespace: "fallback-agent",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Destination: v1alpha1.ApplicationDestination{
@@ -1519,10 +1491,8 @@ func TestServer_newAppCallback(t *testing.T) {
 		}
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-app",
-				Namespace: "deregistered-agent",
-			},
+			Name:      "test-app",
+			Namespace: "deregistered-agent",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
@@ -1553,10 +1523,8 @@ func TestServer_newAppCallback(t *testing.T) {
 		}
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-app",
-				Namespace: "registered-agent",
-			},
+			Name:      "test-app",
+			Namespace: "registered-agent",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
@@ -1594,10 +1562,10 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1"},
+			Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1",
 		}
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "managed-agent", ResourceVersion: "2"},
+			Name: "test-app", Namespace: "managed-agent", ResourceVersion: "2",
 		}
 
 		s.updateAppCallback(oldApp, newApp)
@@ -1636,7 +1604,7 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1"},
+			Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1",
 		}
 
 		err = s.appManager.IgnoreChange("managed-agent/test-app", "1")
@@ -1667,16 +1635,12 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
-				Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
+			Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
 		}
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
-				Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
+			Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
 		}
 
 		s.updateAppCallback(oldApp, newApp)
@@ -1705,19 +1669,15 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
-				Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
+			Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
 		}
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
-				Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
+			Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "random-project",
 			},
@@ -1758,20 +1718,16 @@ func TestServer_updateAppCallback(t *testing.T) {
 
 		deletionTime := metav1.Now()
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
-				Annotations:       map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-				DeletionTimestamp: &deletionTime,
-				Finalizers:        []string{"resources-finalizer.argocd.argoproj.io"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
+			Annotations:       map[string]string{manager.SourceUIDAnnotation: "uid-123"},
+			DeletionTimestamp: &deletionTime,
+			Finalizers:        []string{"resources-finalizer.argocd.argoproj.io"},
 		}
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
-				Annotations:       map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-				DeletionTimestamp: &deletionTime,
-				Finalizers:        []string{"resources-finalizer.argocd.argoproj.io"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
+			Annotations:       map[string]string{manager.SourceUIDAnnotation: "uid-123"},
+			DeletionTimestamp: &deletionTime,
+			Finalizers:        []string{"resources-finalizer.argocd.argoproj.io"},
 		}
 
 		appWithoutFinalizers := newApp.DeepCopy()
@@ -1814,12 +1770,10 @@ func TestServer_updateAppCallback(t *testing.T) {
 
 		deletionTime := metav1.Now()
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
-				Annotations:       map[string]string{manager.SourceUIDAnnotation: "uid-xyz"},
-				DeletionTimestamp: &deletionTime,
-				Finalizers:        []string{"resources-finalizer.argocd.argoproj.io"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
+			Annotations:       map[string]string{manager.SourceUIDAnnotation: "uid-xyz"},
+			DeletionTimestamp: &deletionTime,
+			Finalizers:        []string{"resources-finalizer.argocd.argoproj.io"},
 		}
 		appWithoutFinalizers2 := newApp.DeepCopy()
 		appWithoutFinalizers2.Finalizers = nil
@@ -1853,10 +1807,10 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1"},
+			Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1",
 		}
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "managed-agent", ResourceVersion: "2"},
+			Name: "test-app", Namespace: "managed-agent", ResourceVersion: "2",
 			Operation: &v1alpha1.Operation{
 				Sync: &v1alpha1.SyncOperation{
 					Revision: "HEAD",
@@ -1923,16 +1877,12 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
-				Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "1",
+			Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
 		}
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
-				Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
-			},
+			Name: "test-app", Namespace: "autonomous-agent", ResourceVersion: "2",
+			Annotations: map[string]string{manager.SourceUIDAnnotation: "uid-123"},
 			Operation: &v1alpha1.Operation{
 				Sync: &v1alpha1.SyncOperation{Revision: "HEAD"},
 			},
@@ -1979,7 +1929,7 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1"},
+			Name: "test-app", Namespace: "managed-agent", ResourceVersion: "1",
 			Status: v1alpha1.ApplicationStatus{
 				OperationState: &v1alpha1.OperationState{
 					Phase: synccommon.OperationRunning,
@@ -1987,7 +1937,7 @@ func TestServer_updateAppCallback(t *testing.T) {
 			},
 		}
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "managed-agent", ResourceVersion: "2"},
+			Name: "test-app", Namespace: "managed-agent", ResourceVersion: "2",
 			Status: v1alpha1.ApplicationStatus{
 				OperationState: &v1alpha1.OperationState{
 					Phase: synccommon.OperationTerminating,
@@ -2029,11 +1979,9 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "test-app",
-				Namespace:       "argocd", // Different from destination name
-				ResourceVersion: "1",
-			},
+			Name:            "test-app",
+			Namespace:       "argocd", // Different from destination name
+			ResourceVersion: "1",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Destination: v1alpha1.ApplicationDestination{
@@ -2047,11 +1995,9 @@ func TestServer_updateAppCallback(t *testing.T) {
 		drainQueue(t, s.queues.SendQ("target-cluster"))
 
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "test-app",
-				Namespace:       "argocd",
-				ResourceVersion: "2",
-			},
+			Name:            "test-app",
+			Namespace:       "argocd",
+			ResourceVersion: "2",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "updated-project",
 				Destination: v1alpha1.ApplicationDestination{
@@ -2114,11 +2060,9 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "test-app",
-				Namespace:       "argocd",
-				ResourceVersion: "1",
-			},
+			Name:            "test-app",
+			Namespace:       "argocd",
+			ResourceVersion: "1",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Destination: v1alpha1.ApplicationDestination{
@@ -2131,11 +2075,9 @@ func TestServer_updateAppCallback(t *testing.T) {
 		drainQueue(t, s.queues.SendQ("cluster-1"))
 
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "test-app",
-				Namespace:       "argocd",
-				ResourceVersion: "2",
-			},
+			Name:            "test-app",
+			Namespace:       "argocd",
+			ResourceVersion: "2",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Destination: v1alpha1.ApplicationDestination{
@@ -2205,11 +2147,9 @@ func TestServer_updateAppCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		oldApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "test-app",
-				Namespace:       "argocd",
-				ResourceVersion: "1",
-			},
+			Name:            "test-app",
+			Namespace:       "argocd",
+			ResourceVersion: "1",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Destination: v1alpha1.ApplicationDestination{
@@ -2222,11 +2162,9 @@ func TestServer_updateAppCallback(t *testing.T) {
 		drainQueue(t, s.queues.SendQ("cluster-1"))
 
 		newApp := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "test-app",
-				Namespace:       "argocd",
-				ResourceVersion: "2",
-			},
+			Name:            "test-app",
+			Namespace:       "argocd",
+			ResourceVersion: "2",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Destination: v1alpha1.ApplicationDestination{
@@ -2279,10 +2217,8 @@ func TestServer_updateAppCallback(t *testing.T) {
 		}
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-app",
-				Namespace: "deregistered-agent",
-			},
+			Name:      "test-app",
+			Namespace: "deregistered-agent",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
@@ -2319,10 +2255,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			name:                    "destination changed - moves app from old to new agent",
 			destinationBasedMapping: true,
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "old-agent",
@@ -2330,10 +2264,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "new-agent",
@@ -2349,10 +2281,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			name:                    "destination unchanged - no action taken",
 			destinationBasedMapping: true,
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "same-agent",
@@ -2360,10 +2290,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "same-agent",
@@ -2379,10 +2307,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			name:                    "destination-based mapping disabled - no action taken",
 			destinationBasedMapping: false,
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "old-agent",
@@ -2390,10 +2316,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "new-agent",
@@ -2409,10 +2333,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			name:                    "old agent empty - only adds to new agent",
 			destinationBasedMapping: true,
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "",
@@ -2420,10 +2342,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "new-agent",
@@ -2439,10 +2359,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			name:                    "new agent empty - only removes from old agent",
 			destinationBasedMapping: true,
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "old-agent",
@@ -2450,10 +2368,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "",
@@ -2470,10 +2386,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			destinationBasedMapping: true,
 			namespaceMap:            map[string]types.AgentMode{"default": types.AgentModeAutonomous},
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "old-agent",
@@ -2481,12 +2395,10 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-					Annotations: map[string]string{
-						manager.SourceUIDAnnotation: "uid-123",
-					},
+				Name:      "test-app",
+				Namespace: "default",
+				Annotations: map[string]string{
+					manager.SourceUIDAnnotation: "uid-123",
 				},
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
@@ -2504,10 +2416,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			destinationBasedMapping: true,
 			clusterMgr:              newTestClusterManager(t),
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "old-agent",
@@ -2515,10 +2425,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "local-cluster",
@@ -2535,10 +2443,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 			destinationBasedMapping: true,
 			clusterMgr:              newTestClusterManager(t),
 			oldApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "old-agent",
@@ -2546,10 +2452,8 @@ func TestServer_handleAppAgentChange(t *testing.T) {
 				},
 			},
 			newApp: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "default",
-				},
+				Name:      "test-app",
+				Namespace: "default",
 				Spec: v1alpha1.ApplicationSpec{
 					Destination: v1alpha1.ApplicationDestination{
 						Name: "new-agent",
@@ -2646,11 +2550,9 @@ func TestServer_newGPGKeyCallback(t *testing.T) {
 		{
 			name: "successful GPG key creation with single managed agent",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "argocd-gpg-keys-cm",
-					Namespace: "argocd",
-					UID:       "gpg-uid-123",
-				},
+				Name:      "argocd-gpg-keys-cm",
+				Namespace: "argocd",
+				UID:       "gpg-uid-123",
 				Data: map[string]string{
 					"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 				},
@@ -2665,11 +2567,9 @@ func TestServer_newGPGKeyCallback(t *testing.T) {
 		{
 			name: "GPG key creation with multiple managed agents",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "argocd-gpg-keys-cm",
-					Namespace: "argocd",
-					UID:       "gpg-uid-456",
-				},
+				Name:      "argocd-gpg-keys-cm",
+				Namespace: "argocd",
+				UID:       "gpg-uid-456",
 				Data: map[string]string{
 					"key1": "-----BEGIN PGP PUBLIC KEY BLOCK-----\nkey1...",
 					"key2": "-----BEGIN PGP PUBLIC KEY BLOCK-----\nkey2...",
@@ -2686,11 +2586,9 @@ func TestServer_newGPGKeyCallback(t *testing.T) {
 		{
 			name: "GPG key creation with no managed agents",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "argocd-gpg-keys-cm",
-					Namespace: "argocd",
-					UID:       "gpg-uid-789",
-				},
+				Name:      "argocd-gpg-keys-cm",
+				Namespace: "argocd",
+				UID:       "gpg-uid-789",
 			},
 			namespaceMap: map[string]types.AgentMode{
 				"agent1": types.AgentModeAutonomous,
@@ -2766,10 +2664,8 @@ func TestServer_syncGPGKeyToManagedAgents(t *testing.T) {
 		s.queues.Create("agent3")
 
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
 		}
 
 		logCtx := logrus.WithField("test", "syncGPGKeyToManagedAgents")
@@ -2794,10 +2690,8 @@ func TestServer_syncGPGKeyToManagedAgents(t *testing.T) {
 		s.queues.Create("agent1")
 
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
 		}
 
 		s.resources.Add("agent1", resources.NewResourceKeyFromGPGKey(cm))
@@ -2830,10 +2724,8 @@ func TestServer_syncGPGKeyToManagedAgents(t *testing.T) {
 		s.queues.Create("agent1")
 
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
 		}
 
 		logCtx := logrus.WithField("test", "syncGPGKeyToManagedAgents")
@@ -2867,10 +2759,8 @@ func TestServer_deleteGPGKeyCallback(t *testing.T) {
 		s.queues.Create("agent2")
 
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
 		}
 
 		s.resources.Add("agent1", resources.NewResourceKeyFromGPGKey(cm))
@@ -2935,7 +2825,7 @@ func newServerWithHA(t *testing.T) (*Server, *HAComponents) {
 func TestServer_newRepositoryCallback_ForwardsToHA(t *testing.T) {
 	mockProjectBackend := &mocks.AppProject{}
 	project := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "argocd"},
+		Name: "default", Namespace: "argocd",
 		Spec: v1alpha1.AppProjectSpec{
 			Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent1"}},
 			SourceNamespaces: []string{"agent1"},
@@ -2973,8 +2863,8 @@ func TestServer_newRepositoryCallback_ForwardsToHA(t *testing.T) {
 	before := components.ReplicationForwarder.CurrentSequenceNum()
 
 	repo := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "fwd-repo", Namespace: "argocd", UID: "uid-fwd"},
-		Data:       map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/repo.git")},
+		Name: "fwd-repo", Namespace: "argocd", UID: "uid-fwd",
+		Data: map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/repo.git")},
 	}
 	s.newRepositoryCallback(repo)
 
@@ -2985,7 +2875,7 @@ func TestServer_newRepositoryCallback_ForwardsToHA(t *testing.T) {
 func TestServer_deleteRepositoryCallback_ForwardsToHA(t *testing.T) {
 	mockProjectBackend := &mocks.AppProject{}
 	project := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "argocd"},
+		Name: "default", Namespace: "argocd",
 		Spec: v1alpha1.AppProjectSpec{
 			Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent1"}},
 			SourceNamespaces: []string{"agent1"},
@@ -3020,8 +2910,8 @@ func TestServer_deleteRepositoryCallback_ForwardsToHA(t *testing.T) {
 	s.ha = components
 
 	repo := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "del-fwd-repo", Namespace: "argocd", UID: "uid-del"},
-		Data:       map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/repo.git")},
+		Name: "del-fwd-repo", Namespace: "argocd", UID: "uid-del",
+		Data: map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/repo.git")},
 	}
 	s.repoToAgents.Add(repo.Name, "agent1")
 	s.projectToRepos.Add("default", repo.Name)
@@ -3037,8 +2927,8 @@ func TestServer_deleteRepositoryCallback_ForwardsToHA(t *testing.T) {
 func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 	t.Run("deleting project sends repo delete events to agents", func(t *testing.T) {
 		repoSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "argocd"},
-			Data:       map[string][]byte{"project": []byte("test-project"), "url": []byte("https://example.com/repo.git")},
+			Name: "test-repo", Namespace: "argocd",
+			Data: map[string][]byte{"project": []byte("test-project"), "url": []byte("https://example.com/repo.git")},
 		}
 
 		mockProjectBackend := &mocks.AppProject{}
@@ -3065,7 +2955,7 @@ func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 		s.projectToRepos.Add("test-project", "test-repo")
 
 		appProject := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-project", Namespace: "argocd"},
+			Name: "test-project", Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent1"}},
 				SourceNamespaces: []string{"agent1"},
@@ -3100,12 +2990,12 @@ func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 
 	t.Run("deleting project with multiple repos and agents", func(t *testing.T) {
 		repo1 := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "repo-1", Namespace: "argocd"},
-			Data:       map[string][]byte{"project": []byte("multi-project"), "url": []byte("https://example.com/repo1.git")},
+			Name: "repo-1", Namespace: "argocd",
+			Data: map[string][]byte{"project": []byte("multi-project"), "url": []byte("https://example.com/repo1.git")},
 		}
 		repo2 := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "repo-2", Namespace: "argocd"},
-			Data:       map[string][]byte{"project": []byte("multi-project"), "url": []byte("https://example.com/repo2.git")},
+			Name: "repo-2", Namespace: "argocd",
+			Data: map[string][]byte{"project": []byte("multi-project"), "url": []byte("https://example.com/repo2.git")},
 		}
 
 		mockProjectBackend := &mocks.AppProject{}
@@ -3137,7 +3027,7 @@ func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 		s.projectToRepos.Add("multi-project", "repo-2")
 
 		appProject := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "multi-project", Namespace: "argocd"},
+			Name: "multi-project", Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent*"}},
 				SourceNamespaces: []string{"agent1", "agent2"},
@@ -3166,8 +3056,8 @@ func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 
 	t.Run("deleting project with missing repo secret logs error and continues", func(t *testing.T) {
 		existingRepo := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "existing-repo", Namespace: "argocd"},
-			Data:       map[string][]byte{"project": []byte("test-project"), "url": []byte("https://example.com/repo.git")},
+			Name: "existing-repo", Namespace: "argocd",
+			Data: map[string][]byte{"project": []byte("test-project"), "url": []byte("https://example.com/repo.git")},
 		}
 
 		mockProjectBackend := &mocks.AppProject{}
@@ -3199,7 +3089,7 @@ func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 		s.projectToRepos.Add("test-project", "existing-repo")
 
 		appProject := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-project", Namespace: "argocd"},
+			Name: "test-project", Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent1"}},
 				SourceNamespaces: []string{"agent1"},
@@ -3243,7 +3133,7 @@ func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 		require.NoError(t, s.queues.Create("agent1"))
 
 		appProject := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "empty-project", Namespace: "argocd"},
+			Name: "empty-project", Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent1"}},
 				SourceNamespaces: []string{"agent1"},
@@ -3268,13 +3158,13 @@ func TestServer_deleteAppProjectCallback_SyncsRepositories(t *testing.T) {
 func TestServer_updateAppProjectCallback_SyncsRepositories(t *testing.T) {
 	t.Run("updating project rules reconciles repos to agents", func(t *testing.T) {
 		repoSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "argocd"},
-			Data:       map[string][]byte{"project": []byte("test-project"), "url": []byte("https://example.com/repo.git")},
+			Name: "test-repo", Namespace: "argocd",
+			Data: map[string][]byte{"project": []byte("test-project"), "url": []byte("https://example.com/repo.git")},
 		}
 
 		// After update, the project only includes agent1
 		updatedProject := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-project", Namespace: "argocd"},
+			Name: "test-project", Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent1"}},
 				SourceNamespaces: []string{"agent1"},
@@ -3307,7 +3197,7 @@ func TestServer_updateAppProjectCallback_SyncsRepositories(t *testing.T) {
 		s.projectToRepos.Add("test-project", "test-repo")
 
 		oldProject := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: "test-project", Namespace: "argocd"},
+			Name: "test-project", Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent*"}},
 				SourceNamespaces: []string{"agent1", "agent2"},
@@ -3370,7 +3260,7 @@ func TestServer_syncRepositoriesForProject(t *testing.T) {
 func TestServer_syncRepositoryUpdatesToAgents_ForwardsToHA(t *testing.T) {
 	mockProjectBackend := &mocks.AppProject{}
 	project := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "argocd"},
+		Name: "default", Namespace: "argocd",
 		Spec: v1alpha1.AppProjectSpec{
 			Destinations:     []v1alpha1.ApplicationDestination{{Name: "agent1"}},
 			SourceNamespaces: []string{"agent1"},
@@ -3407,12 +3297,12 @@ func TestServer_syncRepositoryUpdatesToAgents_ForwardsToHA(t *testing.T) {
 	s.repoToAgents.Add("sync-repo", "agent1")
 
 	oldSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sync-repo", Namespace: "argocd"},
-		Data:       map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/old.git")},
+		Name: "sync-repo", Namespace: "argocd",
+		Data: map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/old.git")},
 	}
 	newSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sync-repo", Namespace: "argocd"},
-		Data:       map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/new.git")},
+		Name: "sync-repo", Namespace: "argocd",
+		Data: map[string][]byte{"project": []byte("default"), "url": []byte("https://github.com/example/new.git")},
 	}
 
 	before := components.ReplicationForwarder.CurrentSequenceNum()
@@ -3453,7 +3343,7 @@ func TestAppProjectDeleteRace_RevertExcludesMarkExpected(t *testing.T) {
 			<-releaseCreate
 		}).
 		Return(&v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: ns},
+			Name: projectName, Namespace: ns,
 		}, nil)
 
 	projectManager, err := appproject.NewAppProjectManager(mockProjBackend, ns)
@@ -3476,13 +3366,11 @@ func TestAppProjectDeleteRace_RevertExcludesMarkExpected(t *testing.T) {
 	require.NoError(t, s.queues.Create(agentName))
 
 	outbound := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        projectName,
-			Namespace:   ns,
-			UID:         "principal-uid",
-			Annotations: map[string]string{manager.SourceUIDAnnotation: sourceUID},
-		},
-		Spec: v1alpha1.AppProjectSpec{SourceNamespaces: []string{agentName}},
+		Name:        projectName,
+		Namespace:   ns,
+		UID:         "principal-uid",
+		Annotations: map[string]string{manager.SourceUIDAnnotation: sourceUID},
+		Spec:        v1alpha1.AppProjectSpec{SourceNamespaces: []string{agentName}},
 	}
 	require.True(t, s.isAppProjectFromAutonomousAgent(outbound),
 		"test fixture must be recognised as coming from an autonomous agent")
@@ -3505,11 +3393,9 @@ func TestAppProjectDeleteRace_RevertExcludesMarkExpected(t *testing.T) {
 	// processAppProjectEvent rather than inlining the lock, so removing the lock
 	// from either path fails this test.
 	incoming := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      rawName,
-			Namespace: agentName,
-			UID:       sourceUID,
-		},
+		Name:      rawName,
+		Namespace: agentName,
+		UID:       sourceUID,
 	}
 	ev := cloudevents.NewEvent()
 	ev.SetDataSchema("appproject")

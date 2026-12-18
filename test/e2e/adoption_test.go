@@ -60,10 +60,8 @@ func (suite *AdoptionTestSuite) Test_ApplicationIsAdoptedIfExists() {
 
 	// Create application on managed agent
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook-adopt",
-			Namespace: fixture.ManagedAgentAppNamespace(),
-		},
+		Name:      "guestbook-adopt",
+		Namespace: fixture.ManagedAgentAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -93,10 +91,8 @@ func (suite *AdoptionTestSuite) Test_ApplicationIsAdoptedIfExists() {
 
 	// Create application that would create the already existing app on the managed agent
 	app2 := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook-adopt",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "guestbook-adopt",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -141,12 +137,10 @@ func (suite *AdoptionTestSuite) Test_ApplicationIsNotAdoptedIfPolicyIsNever() {
 
 	// Create application on managed agent with ignore annotation
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook-dontadopt",
-			Namespace: fixture.ManagedAgentAppNamespace(),
-			Annotations: map[string]string{
-				manager.AdoptionPolicyAnnotation: string(manager.AdoptionPolicyNever),
-			},
+		Name:      "guestbook-dontadopt",
+		Namespace: fixture.ManagedAgentAppNamespace(),
+		Annotations: map[string]string{
+			manager.AdoptionPolicyAnnotation: string(manager.AdoptionPolicyNever),
 		},
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
@@ -177,10 +171,8 @@ func (suite *AdoptionTestSuite) Test_ApplicationIsNotAdoptedIfPolicyIsNever() {
 
 	// Create application that would create the already existing app on the managed agent
 	app2 := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook-dontadopt",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "guestbook-dontadopt",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{

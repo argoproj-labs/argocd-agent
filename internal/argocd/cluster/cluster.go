@@ -247,10 +247,8 @@ func CreateClusterWithBearerToken(ctx context.Context, kubeclient kubernetes.Int
 
 	// Convert the cluster to a secret
 	secret := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      GetClusterSecretName(agentName),
-			Namespace: namespace,
-		},
+		Name:      GetClusterSecretName(agentName),
+		Namespace: namespace,
 	}
 	if err := ClusterToSecret(cluster, secret); err != nil {
 		return fmt.Errorf("could not convert cluster to secret: %w", err)
@@ -487,7 +485,7 @@ func applyAllSelfRegLabels(secret *v1.Secret, agentName string, selfRegSecretLab
 
 	// Remove custom labels that were previously added but are no longer in user supplied selfRegSecretLabels.
 	if keys := secret.Annotations[AnnotationOwnedClusterSecretLabels]; keys != "" {
-		for _, key := range strings.Split(keys, ",") {
+		for key := range strings.SplitSeq(keys, ",") {
 			key = strings.TrimSpace(key)
 			// Skip custom labels that are not in user supplied selfRegSecretLabels
 			if _, ok := customLabels[key]; key == "" || ok {

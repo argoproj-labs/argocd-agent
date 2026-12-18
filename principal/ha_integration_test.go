@@ -373,12 +373,10 @@ func TestServerStateProvider(t *testing.T) {
 
 	t.Run("ConfirmMissingResources returns exists with current UID and serialized data", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "existing-app",
-				Namespace: "project-example",
-				UID:       "current-uid",
-			},
-			Spec: v1alpha1.ApplicationSpec{Project: "example"},
+			Name:      "existing-app",
+			Namespace: "project-example",
+			UID:       "current-uid",
+			Spec:      v1alpha1.ApplicationSpec{Project: "example"},
 		}
 		mockBackend := &mocks.Application{}
 		mockBackend.On("Get", mock.Anything, app.Name, app.Namespace).Return(app, nil)
@@ -421,8 +419,7 @@ func TestServerStateProvider(t *testing.T) {
 
 func TestHAComponentsStartAndShutdown(t *testing.T) {
 	t.Run("StartHA and ShutdownHA work correctly", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx := t.Context()
 
 		server := createTestServer()
 		components, err := NewHAComponents(ctx, server)
@@ -882,11 +879,9 @@ func TestHandleReplicatedEvent_EventDecoding(t *testing.T) {
 
 	t.Run("application create event can be decoded", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-app",
-				Namespace: "argocd",
-				UID:       "uid-app-1",
-			},
+			Name:      "my-app",
+			Namespace: "argocd",
+			UID:       "uid-app-1",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 			},
@@ -907,11 +902,9 @@ func TestHandleReplicatedEvent_EventDecoding(t *testing.T) {
 
 	t.Run("appproject create event can be decoded", func(t *testing.T) {
 		proj := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-project",
-				Namespace: "argocd",
-				UID:       "uid-proj-1",
-			},
+			Name:      "my-project",
+			Namespace: "argocd",
+			UID:       "uid-proj-1",
 			Spec: v1alpha1.AppProjectSpec{
 				Description: "test project",
 			},
@@ -932,11 +925,9 @@ func TestHandleReplicatedEvent_EventDecoding(t *testing.T) {
 
 	t.Run("applicationset create event can be decoded", func(t *testing.T) {
 		appSet := &v1alpha1.ApplicationSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-appset",
-				Namespace: "argocd",
-				UID:       "uid-appset-1",
-			},
+			Name:      "my-appset",
+			Namespace: "argocd",
+			UID:       "uid-appset-1",
 		}
 
 		ce := evSource.ApplicationSetEvent(event.Create, appSet)
@@ -953,11 +944,9 @@ func TestHandleReplicatedEvent_EventDecoding(t *testing.T) {
 
 	t.Run("outbound spec update event preserves data", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "updated-app",
-				Namespace: "argocd",
-				UID:       "uid-app-2",
-			},
+			Name:      "updated-app",
+			Namespace: "argocd",
+			UID:       "uid-app-2",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "production",
 				Source:  &v1alpha1.ApplicationSource{RepoURL: "https://github.com/example/repo"},
@@ -989,10 +978,8 @@ func TestHandleReplicatedEvent_EventDecoding(t *testing.T) {
 func TestRemapAppSetOwnerRefs(t *testing.T) {
 	t.Run("no-op when HA components nil", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				OwnerReferences: []metav1.OwnerReference{
-					{Kind: "ApplicationSet", APIVersion: "argoproj.io/v1alpha1", Name: "my-appset", UID: "old-uid"},
-				},
+			OwnerReferences: []metav1.OwnerReference{
+				{Kind: "ApplicationSet", APIVersion: "argoproj.io/v1alpha1", Name: "my-appset", UID: "old-uid"},
 			},
 		}
 		var h *HAComponents
@@ -1008,10 +995,8 @@ func TestRemapAppSetOwnerRefs(t *testing.T) {
 		require.NoError(t, err)
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				OwnerReferences: []metav1.OwnerReference{
-					{Kind: "ApplicationSet", APIVersion: "argoproj.io/v1alpha1", Name: "my-appset", UID: "old-uid"},
-				},
+			OwnerReferences: []metav1.OwnerReference{
+				{Kind: "ApplicationSet", APIVersion: "argoproj.io/v1alpha1", Name: "my-appset", UID: "old-uid"},
 			},
 		}
 		// server.appSetManager is nil, so remapAppSetOwnerRefs returns early (no-op)
@@ -1026,10 +1011,8 @@ func TestRemapAppSetOwnerRefs(t *testing.T) {
 		require.NoError(t, err)
 
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				OwnerReferences: []metav1.OwnerReference{
-					{Kind: "SomethingElse", APIVersion: "v1", Name: "other", UID: "uid-other"},
-				},
+			OwnerReferences: []metav1.OwnerReference{
+				{Kind: "SomethingElse", APIVersion: "v1", Name: "other", UID: "uid-other"},
 			},
 		}
 		components.remapAppSetOwnerRefs(ctx, app)
@@ -1047,11 +1030,9 @@ func newRepoTestServer(mockRepoBackend *mocks.Repository) *Server {
 
 func makeRepoSecret(name, namespace string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-			UID:       k8stypes.UID("uid-" + name),
-		},
+		Name:      name,
+		Namespace: namespace,
+		UID:       k8stypes.UID("uid-" + name),
 		Data: map[string][]byte{
 			"url":     []byte("https://github.com/example/repo.git"),
 			"project": []byte("default"),
@@ -1301,7 +1282,7 @@ func newAppSetTestServer(sets ...*v1alpha1.ApplicationSet) (*Server, *fakeAppSet
 
 func TestHandleSnapshot_ApplicationSetOmittedFromSnapshot(t *testing.T) {
 	newAppSet := func(replicated bool) *v1alpha1.ApplicationSet {
-		appSet := &v1alpha1.ApplicationSet{ObjectMeta: metav1.ObjectMeta{Name: "stale", Namespace: "argocd", UID: "uid-1"}}
+		appSet := &v1alpha1.ApplicationSet{Name: "stale", Namespace: "argocd", UID: "uid-1"}
 		if replicated {
 			appSet.Annotations = map[string]string{manager.SourceUIDAnnotation: "primary-uid"}
 		}
@@ -1469,12 +1450,10 @@ func newReplicationConfirmationClient(t *testing.T, primary *Server, snapshotSeq
 func TestHandleSnapshot_DoesNotDeleteTrackedApplications(t *testing.T) {
 	t.Run("keeps same named application when snapshot UID changes", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "same-app",
-				Namespace: "project-example",
-				UID:       "primary-uid",
-			},
-			Spec: v1alpha1.ApplicationSpec{Project: "example"},
+			Name:      "same-app",
+			Namespace: "project-example",
+			UID:       "primary-uid",
+			Spec:      v1alpha1.ApplicationSpec{Project: "example"},
 		}
 		data, err := json.Marshal(app)
 		require.NoError(t, err)
@@ -1649,12 +1628,10 @@ func TestHandleSnapshot_DoesNotDeleteTrackedApplications(t *testing.T) {
 			UID:       "old-uid",
 		}
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      oldKey.Name,
-				Namespace: oldKey.Namespace,
-				UID:       "current-uid",
-			},
-			Spec: v1alpha1.ApplicationSpec{Project: "example"},
+			Name:      oldKey.Name,
+			Namespace: oldKey.Namespace,
+			UID:       "current-uid",
+			Spec:      v1alpha1.ApplicationSpec{Project: "example"},
 		}
 		currentKey := resources.ResourceKey{
 			Name:      app.Name,
@@ -1721,14 +1698,12 @@ func TestSerializeResource_Repository(t *testing.T) {
 
 func newTestClusterSecret(name string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "argocd",
-			UID:       k8stypes.UID("uid-" + name),
-			Labels: map[string]string{
-				common.LabelKeySecretType:                               "cluster",
-				"argocd-agent.argoproj-labs.io/self-registered-cluster": "true",
-			},
+		Name:      name,
+		Namespace: "argocd",
+		UID:       k8stypes.UID("uid-" + name),
+		Labels: map[string]string{
+			common.LabelKeySecretType:                               "cluster",
+			"argocd-agent.argoproj-labs.io/self-registered-cluster": "true",
 		},
 		Data: map[string][]byte{"server": []byte("https://example.com")},
 	}

@@ -30,10 +30,8 @@ func TestEnsurePrincipalUID_CreatesNewConfigMap(t *testing.T) {
 
 func TestEnsurePrincipalUID_ReturnsExistingUID(t *testing.T) {
 	existing := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      IdentityConfigMapName,
-			Namespace: "argocd",
-		},
+		Name:      IdentityConfigMapName,
+		Namespace: "argocd",
 		Data: map[string]string{
 			identityKey: "pre-existing-uid",
 		},
@@ -60,10 +58,8 @@ func TestEnsurePrincipalUID_StableAcrossCalls(t *testing.T) {
 
 func TestEnsurePrincipalUID_ErrorOnEmptyKey(t *testing.T) {
 	existing := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      IdentityConfigMapName,
-			Namespace: "argocd",
-		},
+		Name:      IdentityConfigMapName,
+		Namespace: "argocd",
 		Data: map[string]string{
 			identityKey: "",
 		},

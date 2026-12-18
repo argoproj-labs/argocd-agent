@@ -32,7 +32,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
-	"k8s.io/utils/ptr"
 
 	synccommon "github.com/argoproj/argo-cd/gitops-engine/v3/pkg/sync/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
@@ -119,17 +118,15 @@ func Test_ManagerCreate(t *testing.T) {
 			})
 		m, err := NewApplicationManager(mockedBackend, "")
 		require.NoError(t, err)
-		_, err = m.Create(context.TODO(), &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "existing", Namespace: "default"}}, true)
+		_, err = m.Create(context.TODO(), &v1alpha1.Application{Name: "existing", Namespace: "default"}, true)
 		assert.ErrorIs(t, err, appExistsError)
 	})
 
 	t.Run("Create a new application", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "default",
-				UID:       ktypes.UID("sample"),
-			},
+			Name:      "test",
+			Namespace: "default",
+			UID:       ktypes.UID("sample"),
 		}
 		mockedBackend := appmock.NewApplication(t)
 		m, err := NewApplicationManager(mockedBackend, "")
@@ -143,13 +140,11 @@ func Test_ManagerCreate(t *testing.T) {
 
 	t.Run("Create preserves incoming source uid when already resolved", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "default",
-				UID:       ktypes.UID("replica-uid"),
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "primary-uid",
-				},
+			Name:      "test",
+			Namespace: "default",
+			UID:       ktypes.UID("replica-uid"),
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "primary-uid",
 			},
 		}
 		mockedBackend := appmock.NewApplication(t)
@@ -174,18 +169,16 @@ func prettyPrint(app *v1alpha1.Application) {
 func Test_ManagerUpdateManaged(t *testing.T) {
 	t.Run("Update spec", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "cluster-1",
-				Labels: map[string]string{
-					"foo": "bar",
-				},
-				Annotations: map[string]string{
-					"bar":                       "foo",
-					manager.SourceUIDAnnotation: "random_uid",
-				},
-				Finalizers: []string{"test-finalizer"},
+			Name:      "foobar",
+			Namespace: "cluster-1",
+			Labels: map[string]string{
+				"foo": "bar",
 			},
+			Annotations: map[string]string{
+				"bar":                       "foo",
+				manager.SourceUIDAnnotation: "random_uid",
+			},
+			Finalizers: []string{"test-finalizer"},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "github.com",
@@ -207,18 +200,16 @@ func Test_ManagerUpdateManaged(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"bar":  "foo",
-					"some": "other",
-				},
-				Annotations: map[string]string{
-					"bar":                        "bar",
-					"argocd.argoproj.io/refresh": "normal",
-					manager.SourceUIDAnnotation:  "old_uid",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"bar":  "foo",
+				"some": "other",
+			},
+			Annotations: map[string]string{
+				"bar":                        "bar",
+				"argocd.argoproj.io/refresh": "normal",
+				manager.SourceUIDAnnotation:  "old_uid",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -282,11 +273,9 @@ func Test_ManagerUpdateManaged(t *testing.T) {
 
 	t.Run("Explicit managed identity overrides are stamped", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				UID:       ktypes.UID("incoming-uid"),
-			},
+			Name:      "foobar",
+			Namespace: "argocd",
+			UID:       ktypes.UID("incoming-uid"),
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "github.com",
@@ -300,13 +289,11 @@ func Test_ManagerUpdateManaged(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation:    "old-source-uid",
-					manager.PrincipalUIDAnnotation: "principal-A",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation:    "old-source-uid",
+				manager.PrincipalUIDAnnotation: "principal-A",
 			},
 		}
 
@@ -328,19 +315,15 @@ func Test_ManagerUpdateManaged(t *testing.T) {
 
 	t.Run("Remove finalizers with patch backend", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-			},
+			Name:      "foobar",
+			Namespace: "argocd",
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:       "foobar",
-				Namespace:  "argocd",
-				Finalizers: []string{"resources-finalizer.argocd.argoproj.io"},
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "source-uid",
-				},
+			Name:       "foobar",
+			Namespace:  "argocd",
+			Finalizers: []string{"resources-finalizer.argocd.argoproj.io"},
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "source-uid",
 			},
 		}
 
@@ -360,15 +343,13 @@ func Test_ManagerUpdateManaged(t *testing.T) {
 func Test_ManagerUpdateStatus(t *testing.T) {
 	t.Run("Update spec", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-				},
-				Annotations: map[string]string{
-					"bar": "foo",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+			},
+			Annotations: map[string]string{
+				"bar": "foo",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -391,17 +372,15 @@ func Test_ManagerUpdateStatus(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "cluster-1",
-				Labels: map[string]string{
-					"bar":  "foo",
-					"some": "other",
-				},
-				Annotations: map[string]string{
-					"bar":                        "foo",
-					"argocd.argoproj.io/refresh": "normal",
-				},
+			Name:      "foobar",
+			Namespace: "cluster-1",
+			Labels: map[string]string{
+				"bar":  "foo",
+				"some": "other",
+			},
+			Annotations: map[string]string{
+				"bar":                        "foo",
+				"argocd.argoproj.io/refresh": "normal",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -463,14 +442,12 @@ func Test_ManagerUpdateStatus(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				existing := &v1alpha1.Application{
-					ObjectMeta: v1.ObjectMeta{Name: "foobar", Namespace: "cluster-1", Annotations: tt.existing},
+					Name: "foobar", Namespace: "cluster-1", Annotations: tt.existing,
 				}
 				incoming := &v1alpha1.Application{
-					ObjectMeta: v1.ObjectMeta{
-						Name:        "foobar",
-						Namespace:   "argocd",
-						Annotations: map[string]string{"argocd.argoproj.io/refresh": "normal"},
-					},
+					Name:        "foobar",
+					Namespace:   "argocd",
+					Annotations: map[string]string{"argocd.argoproj.io/refresh": "normal"},
 					Status: v1alpha1.ApplicationStatus{
 						Sync: v1alpha1.SyncStatus{Status: v1alpha1.SyncStatusCodeOutOfSync},
 					},
@@ -491,12 +468,10 @@ func Test_ManagerUpdateStatus(t *testing.T) {
 
 	t.Run("Retain principal-owned annotations across an agent status update", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					"bar": "foo",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				"bar": "foo",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -511,18 +486,16 @@ func Test_ManagerUpdateStatus(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "cluster-1",
-				Annotations: map[string]string{
-					// State written on the principal's copy only: the agent's
-					// incoming application does not carry these annotations.
-					manager.SourceUIDAnnotation: "12345",
-					manager.NotifiedAnnotation:  `{"cd6b8a91cf6b8a4b1e0b4d0e:app-deployed":{"state":"delivered"}}`,
-					// A stale value the agent has since changed: the incoming
-					// value must win for annotations the agent owns.
-					"bar": "baz",
-				},
+			Name:      "foobar",
+			Namespace: "cluster-1",
+			Annotations: map[string]string{
+				// State written on the principal's copy only: the agent's
+				// incoming application does not carry these annotations.
+				manager.SourceUIDAnnotation: "12345",
+				manager.NotifiedAnnotation:  `{"cd6b8a91cf6b8a4b1e0b4d0e:app-deployed":{"state":"delivered"}}`,
+				// A stale value the agent has since changed: the incoming
+				// value must win for annotations the agent owns.
+				"bar": "baz",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -558,15 +531,13 @@ func Test_ManagerUpdateStatus(t *testing.T) {
 func Test_ManagerUpdateAutonomous(t *testing.T) {
 	t.Run("Update status", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-				},
-				Annotations: map[string]string{
-					"bar": "foo",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+			},
+			Annotations: map[string]string{
+				"bar": "foo",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -581,16 +552,14 @@ func Test_ManagerUpdateAutonomous(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "cluster-1",
-				Labels: map[string]string{
-					"foo": "bar",
-				},
-				Annotations: map[string]string{
-					"bar":                        "foo",
-					"argocd.argoproj.io/refresh": "normal",
-				},
+			Name:      "foobar",
+			Namespace: "cluster-1",
+			Labels: map[string]string{
+				"foo": "bar",
+			},
+			Annotations: map[string]string{
+				"bar":                        "foo",
+				"argocd.argoproj.io/refresh": "normal",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -625,12 +594,10 @@ func Test_ManagerUpdateAutonomous(t *testing.T) {
 	})
 	t.Run("Retain principal-owned annotations across an agent update", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					"bar": "foo",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				"bar": "foo",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -645,18 +612,16 @@ func Test_ManagerUpdateAutonomous(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "cluster-1",
-				Annotations: map[string]string{
-					// State written on the principal's copy only: the agent's
-					// incoming application does not carry these annotations.
-					manager.SourceUIDAnnotation: "12345",
-					manager.NotifiedAnnotation:  `{"cd6b8a91cf6b8a4b1e0b4d0e:app-deployed":{"state":"delivered"}}`,
-					// A stale value the agent has since changed: the incoming
-					// value must win for annotations the agent owns.
-					"bar": "baz",
-				},
+			Name:      "foobar",
+			Namespace: "cluster-1",
+			Annotations: map[string]string{
+				// State written on the principal's copy only: the agent's
+				// incoming application does not carry these annotations.
+				manager.SourceUIDAnnotation: "12345",
+				manager.NotifiedAnnotation:  `{"cd6b8a91cf6b8a4b1e0b4d0e:app-deployed":{"state":"delivered"}}`,
+				// A stale value the agent has since changed: the incoming
+				// value must win for annotations the agent owns.
+				"bar": "baz",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -689,10 +654,8 @@ func Test_ManagerUpdateAutonomous(t *testing.T) {
 		// same way; the incoming application carries no annotations at all,
 		// which also exercises the nil-map initialization.
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-			},
+			Name:      "foobar",
+			Namespace: "argocd",
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "github.com",
@@ -706,13 +669,11 @@ func Test_ManagerUpdateAutonomous(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "cluster-1",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "12345",
-					manager.NotifiedAnnotation:  `{"cd6b8a91cf6b8a4b1e0b4d0e:app-deployed":{"state":"delivered"}}`,
-				},
+			Name:      "foobar",
+			Namespace: "cluster-1",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "12345",
+				manager.NotifiedAnnotation:  `{"cd6b8a91cf6b8a4b1e0b4d0e:app-deployed":{"state":"delivered"}}`,
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -743,15 +704,13 @@ func Test_ManagerUpdateAutonomous(t *testing.T) {
 func Test_ManagerUpdateOperation(t *testing.T) {
 	t.Run("Update status", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-				},
-				Annotations: map[string]string{
-					"argocd.argoproj.io/refresh": "normal",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+			},
+			Annotations: map[string]string{
+				"argocd.argoproj.io/refresh": "normal",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -769,13 +728,11 @@ func Test_ManagerUpdateOperation(t *testing.T) {
 			},
 		}
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-					"bar": "foo",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+				"bar": "foo",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
@@ -811,10 +768,8 @@ func Test_TerminateOperation(t *testing.T) {
 		mockedBackend := appmock.NewApplication(t)
 
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-			},
+			Name:      "foobar",
+			Namespace: "argocd",
 			Status: v1alpha1.ApplicationStatus{
 				OperationState: &v1alpha1.OperationState{
 					Phase: synccommon.OperationRunning,
@@ -853,7 +808,7 @@ func Test_TerminateOperation(t *testing.T) {
 		mgr, err := NewApplicationManager(mockedBackend, "argocd", WithRole(manager.ManagerRoleAgent), WithMode(manager.ManagerModeManaged))
 		require.NoError(t, err)
 
-		incoming := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "foobar"}}
+		incoming := &v1alpha1.Application{Name: "foobar"}
 		updated, err := mgr.TerminateOperation(context.TODO(), incoming)
 		require.NoError(t, err)
 		require.NotNil(t, updated)
@@ -866,7 +821,7 @@ func Test_TerminateOperation(t *testing.T) {
 		mgr, err := NewApplicationManager(mockedBackend, "argocd", WithRole(manager.ManagerRolePrincipal))
 		require.NoError(t, err)
 
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "foobar"}}
+		app := &v1alpha1.Application{Name: "foobar"}
 
 		_, err = mgr.TerminateOperation(context.TODO(), app)
 		require.Error(t, err)
@@ -877,15 +832,13 @@ func Test_TerminateOperation(t *testing.T) {
 func Test_DeleteApp(t *testing.T) {
 	t.Run("Delete without finalizer", func(t *testing.T) {
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-					"bar": "foo",
-				},
-				Finalizers: []string{"resource-finalizer.argoproj.io"},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+				"bar": "foo",
 			},
+			Finalizers: []string{"resource-finalizer.argoproj.io"},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "github.com",
@@ -914,15 +867,13 @@ func Test_DeleteApp(t *testing.T) {
 	})
 	t.Run("Remove finalizers", func(t *testing.T) {
 		existing := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-					"bar": "foo",
-				},
-				Finalizers: []string{"resource-finalizer.argoproj.io"},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+				"bar": "foo",
 			},
+			Finalizers: []string{"resource-finalizer.argoproj.io"},
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "github.com",
@@ -1016,10 +967,8 @@ func Test_IgnoreChange(t *testing.T) {
 func Test_stampLastUpdated(t *testing.T) {
 	t.Run("Stamp app without labels", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foo",
-				Namespace: "bar",
-			},
+			Name:      "foo",
+			Namespace: "bar",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "baz",
 			},
@@ -1030,13 +979,11 @@ func Test_stampLastUpdated(t *testing.T) {
 	})
 	t.Run("Stamp app with existing annotations", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foo",
-				Namespace: "bar",
-				Annotations: map[string]string{
-					"foo": "bar",
-					"bar": "baz",
-				},
+			Name:      "foo",
+			Namespace: "bar",
+			Annotations: map[string]string{
+				"foo": "bar",
+				"bar": "baz",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "baz",
@@ -1050,13 +997,11 @@ func Test_stampLastUpdated(t *testing.T) {
 
 func Test_CompareIdentity(t *testing.T) {
 	existingApp := &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test",
-			Namespace: "argocd",
-			Annotations: map[string]string{
-				manager.SourceUIDAnnotation:    "source-1",
-				manager.PrincipalUIDAnnotation: "principal-A",
-			},
+		Name:      "test",
+		Namespace: "argocd",
+		Annotations: map[string]string{
+			manager.SourceUIDAnnotation:    "source-1",
+			manager.PrincipalUIDAnnotation: "principal-A",
 		},
 	}
 
@@ -1151,12 +1096,10 @@ func Test_CompareIdentity(t *testing.T) {
 
 	t.Run("first event with principal-uid on pre-upgrade resource → adoption", func(t *testing.T) {
 		preUpgradeApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "source-1",
-				},
+			Name:      "test",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "source-1",
 			},
 		}
 		be := appmock.NewApplication(t)
@@ -1200,12 +1143,10 @@ func init() {
 func Test_RevertManagedAppChanges(t *testing.T) {
 	t.Run("Revert spec changes", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "some_uid",
-				},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "some_uid",
 			},
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "test",
@@ -1235,19 +1176,15 @@ func Test_RevertManagedAppChanges(t *testing.T) {
 
 func Test_Upsert_CopiesExistingUID(t *testing.T) {
 	existing := &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "test-app",
-			Namespace:       "default",
-			UID:             ktypes.UID("replica-uid"),
-			ResourceVersion: "rv-1",
-		},
+		Name:            "test-app",
+		Namespace:       "default",
+		UID:             ktypes.UID("replica-uid"),
+		ResourceVersion: "rv-1",
 	}
 	incoming := &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test-app",
-			Namespace: "default",
-			UID:       ktypes.UID("primary-uid"),
-		},
+		Name:      "test-app",
+		Namespace: "default",
+		UID:       ktypes.UID("primary-uid"),
 	}
 
 	mockedBackend := appmock.NewApplication(t)
@@ -1268,10 +1205,8 @@ func Test_Upsert_CopiesExistingUID(t *testing.T) {
 func Test_ClearOperationState(t *testing.T) {
 	t.Run("Successfully clears operationState", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "guestbook",
-				Namespace: "argocd",
-			},
+			Name:      "guestbook",
+			Namespace: "argocd",
 			Status: v1alpha1.ApplicationStatus{
 				OperationState: &v1alpha1.OperationState{
 					Phase: synccommon.OperationSucceeded,
@@ -1279,11 +1214,9 @@ func Test_ClearOperationState(t *testing.T) {
 			},
 		}
 		updatedApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "guestbook",
-				Namespace: "argocd",
-			},
-			Status: v1alpha1.ApplicationStatus{},
+			Name:      "guestbook",
+			Namespace: "argocd",
+			Status:    v1alpha1.ApplicationStatus{},
 		}
 
 		mockedBackend := appmock.NewApplication(t)
@@ -1300,10 +1233,8 @@ func Test_ClearOperationState(t *testing.T) {
 
 	t.Run("Returns error when patch fails", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "guestbook",
-				Namespace: "argocd",
-			},
+			Name:      "guestbook",
+			Namespace: "argocd",
 		}
 
 		mockedBackend := appmock.NewApplication(t)
@@ -1341,7 +1272,7 @@ func autonomousAgentOpts() []ApplicationManagerOption {
 
 func newTestApp(name string) *v1alpha1.Application {
 	return &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{Name: name, Namespace: testNamespace},
+		Name: name, Namespace: testNamespace,
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{
@@ -1561,7 +1492,7 @@ func Test_ApplicationManager_DestinationBasedMapping(t *testing.T) {
 			existing.Namespace = wantNamespace
 			app := newTestApp("app")
 			app.Namespace = "namespace-of-the-app"
-			app.DeletionTimestamp = ptr.To(v1.Now())
+			app.DeletionTimestamp = new(v1.Now())
 			be.EXPECT().Get(mock.Anything, "app", wantNamespace).Return(existing, nil).Once()
 			be.EXPECT().SupportsPatch().Return(true).Once()
 			be.EXPECT().Patch(mock.Anything, "app", wantNamespace, mock.Anything).Return(existing, nil).Once()
@@ -2345,7 +2276,7 @@ func Test_ApplicationManager_UpdateAutonomousApp_Details(t *testing.T) {
 		be, m := newMockedAppManager(t, principalOpts()...)
 		incoming := newTestApp("app")
 		incoming.DeletionTimestamp = &deletedAt
-		incoming.DeletionGracePeriodSeconds = ptr.To(int64(30))
+		incoming.DeletionGracePeriodSeconds = new(int64(30))
 		var sent []byte
 		be.EXPECT().Get(mock.Anything, "app", testNamespace).Return(newTestApp("app"), nil).Once()
 		be.EXPECT().SupportsPatch().Return(true).Once()
@@ -2390,7 +2321,7 @@ func Test_ApplicationManager_UpdateAutonomousApp_Takeover(t *testing.T) {
 		be, m := newMockedAppManager(t, principalOpts()...)
 		incoming := newIncoming()
 		incoming.DeletionTimestamp = &deletedAt
-		incoming.DeletionGracePeriodSeconds = ptr.To(int64(30))
+		incoming.DeletionGracePeriodSeconds = new(int64(30))
 		var sent *v1alpha1.Application
 		updated := newTestApp("app")
 		updated.ResourceVersion = "7"
@@ -2409,7 +2340,7 @@ func Test_ApplicationManager_UpdateAutonomousApp_Takeover(t *testing.T) {
 		require.NotNil(t, sent.Operation)
 		assert.Equal(t, "new", sent.Operation.InitiatedBy.Username)
 		assert.Equal(t, &deletedAt, sent.DeletionTimestamp)
-		assert.Equal(t, ptr.To(int64(30)), sent.DeletionGracePeriodSeconds)
+		assert.Equal(t, new(int64(30)), sent.DeletionGracePeriodSeconds)
 		assert.Equal(t, "annotation", sent.Annotations["new"])
 		assert.NotContains(t, sent.Annotations, "old")
 		assert.Equal(t, "principal-source", sent.Annotations[manager.SourceUIDAnnotation], "kept from the principal")
@@ -2422,10 +2353,10 @@ func Test_ApplicationManager_UpdateAutonomousApp_Takeover(t *testing.T) {
 		be, m := newMockedAppManager(t, principalOpts()...)
 		existing := newExisting()
 		existing.DeletionTimestamp = &deletedAt
-		existing.DeletionGracePeriodSeconds = ptr.To(int64(10))
+		existing.DeletionGracePeriodSeconds = new(int64(10))
 		incoming := newIncoming()
 		incoming.DeletionTimestamp = &deletedAt
-		incoming.DeletionGracePeriodSeconds = ptr.To(int64(30))
+		incoming.DeletionGracePeriodSeconds = new(int64(30))
 		var sent *v1alpha1.Application
 		be.EXPECT().Get(mock.Anything, "app", testNamespace).Return(existing, nil).Once()
 		be.EXPECT().SupportsPatch().Return(false).Once()
@@ -2434,7 +2365,7 @@ func Test_ApplicationManager_UpdateAutonomousApp_Takeover(t *testing.T) {
 		_, err := m.UpdateAutonomousApp(context.Background(), testNamespace, incoming)
 
 		require.NoError(t, err)
-		assert.Equal(t, ptr.To(int64(10)), sent.DeletionGracePeriodSeconds)
+		assert.Equal(t, new(int64(10)), sent.DeletionGracePeriodSeconds)
 	})
 
 	t.Run("with patch support only what the agent changed is patched", func(t *testing.T) {

@@ -19,6 +19,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -176,21 +177,17 @@ func createTestSecrets(t *testing.T, ctx context.Context, kubeClient fixture.Kub
 	require.NoError(t, err)
 
 	caSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: fixture.PrincipalNamespace,
-			Name:      hotReloadCASecretName,
-		},
+		Namespace: fixture.PrincipalNamespace,
+		Name:      hotReloadCASecretName,
 		Data: map[string][]byte{
 			"tls.crt": []byte(caPEM),
 		},
 	}
 
 	serverSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: fixture.PrincipalNamespace,
-			Name:      hotReloadTLSSecretName,
-		},
-		Type: corev1.SecretTypeTLS,
+		Namespace: fixture.PrincipalNamespace,
+		Name:      hotReloadTLSSecretName,
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": []byte(serverPEM),
 			"tls.key": []byte(serverKeyPEM),
@@ -474,9 +471,7 @@ func (suite *TLSHotReloadTestSuite) updateAgentSecret(name string, data map[stri
 	secret := &corev1.Secret{}
 	suite.Require().NoError(suite.AutonomousAgentClient.Get(suite.Ctx, key, secret, metav1.GetOptions{}))
 	original := secret.DeepCopy().Data
-	for k, v := range data {
-		secret.Data[k] = v
-	}
+	maps.Copy(secret.Data, data)
 	suite.Require().NoError(suite.AutonomousAgentClient.Update(suite.Ctx, secret, metav1.UpdateOptions{}))
 
 	return func() {

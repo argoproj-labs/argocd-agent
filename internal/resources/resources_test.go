@@ -23,25 +23,20 @@ import (
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
 func Test_NewResourceKey(t *testing.T) {
 	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-app",
-			Namespace: "default",
-			UID:       "12345",
-		},
+		Name:      "test-app",
+		Namespace: "default",
+		UID:       "12345",
 	}
 
 	appProject := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-appproject",
-			Namespace: "default",
-			UID:       "67890",
-		},
+		Name:      "test-appproject",
+		Namespace: "default",
+		UID:       "67890",
 	}
 
 	expected := ResourceKey{
@@ -98,11 +93,9 @@ func Test_NewResourceKey(t *testing.T) {
 
 func Test_NewResourceKeyFromGPGKey(t *testing.T) {
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-gpg-keys-cm",
-			Namespace: "argocd",
-			UID:       "gpg-uid-123",
-		},
+		Name:      "argocd-gpg-keys-cm",
+		Namespace: "argocd",
+		UID:       "gpg-uid-123",
 	}
 
 	t.Run("resource key for a GPG key ConfigMap without sourceUID annotation", func(t *testing.T) {
@@ -137,11 +130,9 @@ func Test_AgentResources(t *testing.T) {
 	resKeys := make([]ResourceKey, 10)
 	for i := range 10 {
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      fmt.Sprintf("test-%d", i),
-				Namespace: "default",
-				UID:       types.UID(strconv.Itoa(i)),
-			},
+			Name:      fmt.Sprintf("test-%d", i),
+			Namespace: "default",
+			UID:       types.UID(strconv.Itoa(i)),
 		}
 
 		resKeys[i] = NewResourceKeyFromApp(app)

@@ -71,8 +71,8 @@ func fakeProjManager(t *testing.T, namespace string, objects ...runtime.Object) 
 
 func newTestAppProject(name string) *v1alpha1.AppProject {
 	return &v1alpha1.AppProject{
-		ObjectMeta: v1.ObjectMeta{Name: name, Namespace: testNamespace, UID: ktypes.UID(name + "-uid")},
-		Spec:       v1alpha1.AppProjectSpec{SourceRepos: []string{"https://example.com/repo.git"}},
+		Name: name, Namespace: testNamespace, UID: ktypes.UID(name + "-uid"),
+		Spec: v1alpha1.AppProjectSpec{SourceRepos: []string{"https://example.com/repo.git"}},
 	}
 }
 
@@ -147,15 +147,13 @@ func Test_NewAppProjectManagerRoleAndMode(t *testing.T) {
 func Test_DeleteAppProject(t *testing.T) {
 	t.Run("Delete without finalizer", func(t *testing.T) {
 		existing := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-					"bar": "foo",
-				},
-				Finalizers: []string{"resource-finalizer.argoproj.io"},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+				"bar": "foo",
 			},
+			Finalizers: []string{"resource-finalizer.argoproj.io"},
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
 			},
@@ -173,15 +171,13 @@ func Test_DeleteAppProject(t *testing.T) {
 	})
 	t.Run("Remove finalizers", func(t *testing.T) {
 		existing := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foobar",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"foo": "bar",
-					"bar": "foo",
-				},
-				Finalizers: []string{"resource-finalizer.argoproj.io"},
+			Name:      "foobar",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"foo": "bar",
+				"bar": "foo",
 			},
+			Finalizers: []string{"resource-finalizer.argoproj.io"},
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
 			},
@@ -264,10 +260,8 @@ func Test_IgnoreChange(t *testing.T) {
 func Test_stampLastUpdated(t *testing.T) {
 	t.Run("Stamp app without labels", func(t *testing.T) {
 		app := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foo",
-				Namespace: "bar",
-			},
+			Name:      "foo",
+			Namespace: "bar",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
 			},
@@ -278,13 +272,11 @@ func Test_stampLastUpdated(t *testing.T) {
 	})
 	t.Run("Stamp app with existing annotations", func(t *testing.T) {
 		app := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foo",
-				Namespace: "bar",
-				Annotations: map[string]string{
-					"foo": "bar",
-					"bar": "baz",
-				},
+			Name:      "foo",
+			Namespace: "bar",
+			Annotations: map[string]string{
+				"foo": "bar",
+				"bar": "baz",
 			},
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
@@ -299,10 +291,8 @@ func Test_stampLastUpdated(t *testing.T) {
 func TestCreateAppProject(t *testing.T) {
 	t.Run("Create an appproject on Agent", func(t *testing.T) {
 		app := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "default",
-			},
+			Name:      "test",
+			Namespace: "default",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceNamespaces: []string{"default"},
 			},
@@ -318,11 +308,9 @@ func TestCreateAppProject(t *testing.T) {
 
 	t.Run("Create a new AppProject on Principal", func(t *testing.T) {
 		app := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "default",
-				UID:       "new_uid",
-			},
+			Name:      "test",
+			Namespace: "default",
+			UID:       "new_uid",
 		}
 		mockedBackend := appmock.NewAppProject(t)
 		m, err := NewAppProjectManager(mockedBackend, "", WithRole(manager.ManagerRolePrincipal))
@@ -461,14 +449,12 @@ func Test_AppProjectManagerUpdateAppProject(t *testing.T) {
 
 	t.Run("updates the project when the backend does not support patch", func(t *testing.T) {
 		incoming := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:        "test-project",
-				Namespace:   testNamespace,
-				Labels:      map[string]string{"app": "new"},
-				Annotations: map[string]string{"extra": "yes"},
-				Finalizers:  []string{"example.com/finalizer"},
-			},
-			Spec: v1alpha1.AppProjectSpec{SourceRepos: []string{"https://new"}},
+			Name:        "test-project",
+			Namespace:   testNamespace,
+			Labels:      map[string]string{"app": "new"},
+			Annotations: map[string]string{"extra": "yes"},
+			Finalizers:  []string{"example.com/finalizer"},
+			Spec:        v1alpha1.AppProjectSpec{SourceRepos: []string{"https://new"}},
 			Status: v1alpha1.AppProjectStatus{
 				JWTTokensByRole: map[string]v1alpha1.JWTTokens{"admin": {Items: []v1alpha1.JWTToken{{ID: "t1"}}}},
 			},
@@ -743,8 +729,8 @@ func Test_preserveSourceUIDIfUnset(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			existing := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Annotations: tt.existing}}
-			incoming := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Annotations: tt.incoming}}
+			existing := &v1alpha1.AppProject{Annotations: tt.existing}
+			incoming := &v1alpha1.AppProject{Annotations: tt.incoming}
 
 			preserveSourceUIDIfUnset(existing, incoming)
 
@@ -755,12 +741,10 @@ func Test_preserveSourceUIDIfUnset(t *testing.T) {
 
 func Test_CompareSourceUIDForAppProject(t *testing.T) {
 	oldAppProject := &v1alpha1.AppProject{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test",
-			Namespace: "argocd",
-			Annotations: map[string]string{
-				manager.SourceUIDAnnotation: "old_uid",
-			},
+		Name:      "test",
+		Namespace: "argocd",
+		Annotations: map[string]string{
+			manager.SourceUIDAnnotation: "old_uid",
 		},
 	}
 

@@ -372,11 +372,9 @@ func Test_issueAgentResourceProxyToken(t *testing.T) {
 		require.NoError(t, err)
 		keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyBytes})
 		return &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      config.SecretNameJWT,
-				Namespace: "argocd",
-			},
-			Data: map[string][]byte{"jwt.key": keyPEM},
+			Name:      config.SecretNameJWT,
+			Namespace: "argocd",
+			Data:      map[string][]byte{"jwt.key": keyPEM},
 		}
 	}
 
@@ -528,16 +526,14 @@ func testAgentReconfigure(t *testing.T, tc agentReconfigureTestCase) {
 	secretType := metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"}
 	keyPEM := testutil.MustReadFile("testdata/001_test_key.pem")
 	jwtSecret := &v1.Secret{
-		TypeMeta:   secretType,
-		ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameJWT, Namespace: "argocd"},
-		Data:       map[string][]byte{"jwt.key": keyPEM},
+		TypeMeta: secretType,
+		Name:     config.SecretNameJWT, Namespace: "argocd",
+		Data: map[string][]byte{"jwt.key": keyPEM},
 	}
 	clusterSecret := &v1.Secret{
 		TypeMeta: secretType,
-		ObjectMeta: metav1.ObjectMeta{
-			Name: clusterSecretName(agentName), Namespace: "argocd", ResourceVersion: "7",
-			Labels: map[string]string{"example.com/team": "test"},
-		},
+		Name:     clusterSecretName(agentName), Namespace: "argocd", ResourceVersion: "7",
+		Labels: map[string]string{"example.com/team": "test"},
 		Data: map[string][]byte{
 			"server": []byte(originalServer),
 			"config": []byte(`{"bearerToken":"old-token","tlsClientConfig":{"certData":"Y2VydA=="},"extension":{"enabled":true}}`),
@@ -637,15 +633,15 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("Default shared TLS secret uses the principal CA", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameSharedClientCert, Namespace: "argocd"},
+			Name: config.SecretNameSharedClientCert, Namespace: "argocd",
 			Data: map[string][]byte{
 				"tls.crt": certPem,
 				"tls.key": keyPem,
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNamePrincipalCA, Namespace: "argocd"},
-			Data:       map[string][]byte{"tls.crt": certPem},
+			Name: config.SecretNamePrincipalCA, Namespace: "argocd",
+			Data: map[string][]byte{"tls.crt": certPem},
 		}
 		clt := &kube.KubernetesClient{Clientset: kubefake.NewSimpleClientset(tlsSecret, caSecret)}
 
@@ -658,20 +654,16 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("Valid TLS and CA secrets in default namespace", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-tls-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-tls-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"tls.crt": certPem,
 				"tls.key": keyPem,
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-ca-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-ca-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"ca.crt": certPem, // Use cert as CA for testing
 			},
@@ -689,20 +681,16 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("Valid TLS and CA secrets with explicit namespace", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-tls-secret",
-				Namespace: "custom-ns",
-			},
+			Name:      "my-tls-secret",
+			Namespace: "custom-ns",
 			Data: map[string][]byte{
 				"tls.crt": certPem,
 				"tls.key": keyPem,
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-ca-secret",
-				Namespace: "other-ns",
-			},
+			Name:      "my-ca-secret",
+			Namespace: "other-ns",
 			Data: map[string][]byte{
 				"ca.crt": certPem,
 			},
@@ -720,10 +708,8 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("TLS secret not found", func(t *testing.T) {
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-ca-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-ca-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"ca.crt": certPem,
 			},
@@ -739,10 +725,8 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("CA secret not found", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-tls-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-tls-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"tls.crt": certPem,
 				"tls.key": keyPem,
@@ -759,19 +743,15 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("TLS secret missing tls.crt key", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-tls-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-tls-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"tls.key": keyPem,
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-ca-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-ca-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"ca.crt": certPem,
 			},
@@ -787,19 +767,15 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("TLS secret missing tls.key key", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-tls-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-tls-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"tls.crt": certPem,
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-ca-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-ca-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"ca.crt": certPem,
 			},
@@ -815,20 +791,16 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("CA secret missing ca.crt key", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-tls-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-tls-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"tls.crt": certPem,
 				"tls.key": keyPem,
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-ca-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-ca-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"other-key": certPem,
 			},
@@ -844,20 +816,16 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("Invalid TLS certificate/key pair", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-tls-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-tls-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"tls.crt": []byte("invalid cert"),
 				"tls.key": []byte("invalid key"),
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "my-ca-secret",
-				Namespace: "argocd",
-			},
+			Name:      "my-ca-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"ca.crt": certPem,
 			},
@@ -873,20 +841,16 @@ func Test_readTLSFromExistingSecrets(t *testing.T) {
 
 	t.Run("Secrets in different namespaces", func(t *testing.T) {
 		tlsSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-secret",
-				Namespace: "tls-namespace",
-			},
+			Name:      "tls-secret",
+			Namespace: "tls-namespace",
 			Data: map[string][]byte{
 				"tls.crt": certPem,
 				"tls.key": keyPem,
 			},
 		}
 		caSecret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "ca-secret",
-				Namespace: "ca-namespace",
-			},
+			Name:      "ca-secret",
+			Namespace: "ca-namespace",
 			Data: map[string][]byte{
 				"ca.crt": certPem,
 			},
@@ -908,12 +872,10 @@ func Test_checkClusterNameConflict(t *testing.T) {
 
 	clusterSecret := func(secretName, clusterName, server string) *v1.Secret {
 		return &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: ns,
-				Labels: map[string]string{
-					common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
-				},
+			Name:      secretName,
+			Namespace: ns,
+			Labels: map[string]string{
+				common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
 			},
 			Data: map[string][]byte{
 				"name":   []byte(clusterName),
@@ -969,12 +931,10 @@ func Test_checkClusterNameConflict(t *testing.T) {
 			agentName: "my-agent",
 			secrets: []*v1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "no-name",
-						Namespace: ns,
-						Labels: map[string]string{
-							common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
-						},
+					Name:      "no-name",
+					Namespace: ns,
+					Labels: map[string]string{
+						common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
 					},
 					Data: map[string][]byte{"server": []byte("https://example.com")},
 				},
@@ -985,18 +945,16 @@ func Test_checkClusterNameConflict(t *testing.T) {
 			agentName: "my-agent",
 			secrets: []*v1.Secret{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "some-secret",
-						Namespace: ns,
-						Labels: map[string]string{
-							common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-						},
+					Name:      "some-secret",
+					Namespace: ns,
+					Labels: map[string]string{
+						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 					},
 					Data: map[string][]byte{"name": []byte("my-agent")},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{Name: "unlabeled", Namespace: ns},
-					Data:       map[string][]byte{"name": []byte("my-agent")},
+					Name: "unlabeled", Namespace: ns,
+					Data: map[string][]byte{"name": []byte("my-agent")},
 				},
 			},
 		},

@@ -22,7 +22,6 @@ import (
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // newTestTrackingReaderWithLabelKey creates a ResourceTrackingReader with the specified tracking method and label key.
@@ -35,12 +34,10 @@ func newTestTrackingReaderWithLabelKey(trackingMethod v1alpha1.TrackingMethod, l
 		data["application.instanceLabelKey"] = labelKey
 	}
 	cm := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "argocd-cm",
-			Namespace: "argocd",
-			Labels: map[string]string{
-				"app.kubernetes.io/part-of": "argocd",
-			},
+		Name:      "argocd-cm",
+		Namespace: "argocd",
+		Labels: map[string]string{
+			"app.kubernetes.io/part-of": "argocd",
 		},
 		Data: data,
 	}

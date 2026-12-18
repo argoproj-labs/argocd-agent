@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/argoproj-labs/argocd-agent/internal/blocklist"
 	"github.com/argoproj-labs/argocd-agent/internal/kube"
@@ -72,11 +73,9 @@ func NewBlocklistTLSAddCommand() *cobra.Command {
 				return fmt.Errorf(errFmtLoadBlocklist, err)
 			}
 
-			for _, fp := range fingerprints {
-				if fp == fingerprint {
-					fmt.Println("Fingerprint already in blocklist.")
-					return nil
-				}
+			if slices.Contains(fingerprints, fingerprint) {
+				fmt.Println("Fingerprint already in blocklist.")
+				return nil
 			}
 
 			fingerprints = append(fingerprints, fingerprint)

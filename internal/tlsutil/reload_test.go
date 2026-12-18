@@ -134,11 +134,9 @@ func Test_TLSSecretProviderOnChange(t *testing.T) {
 
 	secretCertPEM, secretKeyPEM := fakecerts.CreateSelfSignedCert(t, "rsa", clientTempl)
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      clientSecretName,
-			Namespace: testNamespace,
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      clientSecretName,
+		Namespace: testNamespace,
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": secretCertPEM,
 			"tls.key": secretKeyPEM,
@@ -150,11 +148,9 @@ func Test_TLSSecretProviderOnChange(t *testing.T) {
 
 	secretCAPEM, _ := fakecerts.CreateSelfSignedCert(t, "rsa", caTempl)
 	secret = &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      caSecretName,
-			Namespace: testNamespace,
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      caSecretName,
+		Namespace: testNamespace,
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"ca.crt":  secretCAPEM,
 			"tls.crt": caPEM,
@@ -196,9 +192,9 @@ func Test_TLSSecretProviderHandleChange(t *testing.T) {
 
 	clientSecret := func(name string, crt, key []byte) *corev1.Secret {
 		return &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "argocd"},
-			Type:       corev1.SecretTypeTLS,
-			Data:       map[string][]byte{"tls.crt": crt, "tls.key": key},
+			Name: name, Namespace: "argocd",
+			Type: corev1.SecretTypeTLS,
+			Data: map[string][]byte{"tls.crt": crt, "tls.key": key},
 		}
 	}
 	newProvider := func(t *testing.T) (*TLSSecretProvider, *int) {
@@ -961,17 +957,17 @@ const (
 // newTLSSecret returns a TLS secret with the given certificate and key.
 func newTLSSecret(name string, crt, key []byte) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testSecretNS},
-		Type:       corev1.SecretTypeTLS,
-		Data:       map[string][]byte{"tls.crt": crt, "tls.key": key},
+		Name: name, Namespace: testSecretNS,
+		Type: corev1.SecretTypeTLS,
+		Data: map[string][]byte{"tls.crt": crt, "tls.key": key},
 	}
 }
 
 // newCASecret returns a secret that holds the given data as its CA certificates.
 func newCASecret(name string, data map[string][]byte) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testSecretNS},
-		Data:       data,
+		Name: name, Namespace: testSecretNS,
+		Data: data,
 	}
 }
 

@@ -52,7 +52,7 @@ func Test_CreateApplication(t *testing.T) {
 	a.appManager, err = application.NewApplicationManager(be, "argocd", application.WithAllowUpsert(true))
 	require.NoError(t, err)
 	require.NotNil(t, a)
-	app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{
+	app := &v1alpha1.Application{
 		Name:      "test",
 		Namespace: "default",
 		OwnerReferences: []v1.OwnerReference{
@@ -62,8 +62,7 @@ func Test_CreateApplication(t *testing.T) {
 				Name:       "owner",
 				UID:        "uid-1",
 			},
-		},
-	}}
+		}}
 	t.Run("Discard event in unmanaged mode", func(t *testing.T) {
 		napp, err := a.createApplication(app, "")
 		require.Nil(t, napp)
@@ -131,7 +130,7 @@ func Test_ProcessIncomingAppWithUIDMismatch(t *testing.T) {
 	var getMock, createMock, deleteMock, supportsPatchMock, updateMock *mock.Call
 
 	// incomingApp is the app sent by the principal
-	incomingApp := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{
+	incomingApp := &v1alpha1.Application{
 		Name:      "test",
 		Namespace: "argocd",
 		OwnerReferences: []v1.OwnerReference{
@@ -141,8 +140,7 @@ func Test_ProcessIncomingAppWithUIDMismatch(t *testing.T) {
 				Name:       "owner",
 				UID:        "uid-1",
 			},
-		},
-	}}
+		}}
 
 	// oldApp is the app that is already present on the agent
 	oldApp := incomingApp.DeepCopy()
@@ -670,10 +668,8 @@ func Test_processIncomingApplication_AutonomousUpdateDoesNotStampPrincipalUID(t 
 	require.NoError(t, err)
 
 	existingApp := &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test",
-			Namespace: "argocd",
-		},
+		Name:      "test",
+		Namespace: "argocd",
 	}
 	incomingApp := existingApp.DeepCopy()
 	incomingApp.Operation = &v1alpha1.Operation{
@@ -721,21 +717,17 @@ func Test_ProcessIncomingApplicationSetOperation(t *testing.T) {
 		require.NoError(t, err)
 
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "uid-from-principal",
-				},
+			Name:      "test",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "uid-from-principal",
 			},
 		}
 
 		incomingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				UID:       "uid-from-principal",
-			},
+			Name:      "test",
+			Namespace: "argocd",
+			UID:       "uid-from-principal",
 			Operation: &v1alpha1.Operation{
 				Sync: &v1alpha1.SyncOperation{
 					Revision: "abc123",
@@ -784,10 +776,8 @@ func Test_ProcessIncomingApplicationSetOperation(t *testing.T) {
 		require.NoError(t, err)
 
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-			},
+			Name:      "test",
+			Namespace: "argocd",
 		}
 
 		incomingApp := existingApp.DeepCopy()
@@ -836,21 +826,17 @@ func Test_ProcessIncomingApplicationSetOperation(t *testing.T) {
 		require.NoError(t, err)
 
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "old-principal-uid",
-				},
+			Name:      "test",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "old-principal-uid",
 			},
 		}
 
 		incomingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				UID:       "different-principal-uid",
-			},
+			Name:      "test",
+			Namespace: "argocd",
+			UID:       "different-principal-uid",
 			Operation: &v1alpha1.Operation{
 				Sync: &v1alpha1.SyncOperation{Revision: "abc123"},
 			},
@@ -873,10 +859,9 @@ func Test_ProcessIncomingAppProjectWithUIDMismatch(t *testing.T) {
 	var getMock, createMock, deleteMock, supportsPatchMock, updateMock *mock.Call
 
 	// incomingAppProject is the appProject sent by the principal
-	incomingAppProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{
+	incomingAppProject := &v1alpha1.AppProject{
 		Name:      "test",
-		Namespace: "argocd",
-	}}
+		Namespace: "argocd"}
 
 	// oldAppProject is the appProject that is already present on the agent
 	oldAppProject := incomingAppProject.DeepCopy()
@@ -1071,11 +1056,9 @@ func Test_ProcessIncomingAppProjectWithUIDMismatch(t *testing.T) {
 		require.NoError(t, err)
 
 		existingAppProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				UID:       ktypes.UID("existing_uid"),
-			},
+			Name:      "test",
+			Namespace: "argocd",
+			UID:       ktypes.UID("existing_uid"),
 		}
 
 		getMockMissing := beMissing.On("Get", mock.Anything, mock.Anything, mock.Anything).Return(existingAppProject, nil)
@@ -1108,11 +1091,9 @@ func Test_ProcessIncomingAppProjectWithUIDMismatch(t *testing.T) {
 		require.NoError(t, err)
 
 		existingAppProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				UID:       ktypes.UID("existing_uid"),
-			},
+			Name:      "test",
+			Namespace: "argocd",
+			UID:       ktypes.UID("existing_uid"),
 		}
 
 		getMockMissing := beMissing.On("Get", mock.Anything, mock.Anything, mock.Anything).Return(existingAppProject, nil)
@@ -1146,11 +1127,9 @@ func Test_ProcessIncomingAppProjectWithUIDMismatch(t *testing.T) {
 
 		// Setup for missing source UID scenario
 		existingAppProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				UID:       ktypes.UID("existing_uid"),
-			},
+			Name:      "test",
+			Namespace: "argocd",
+			UID:       ktypes.UID("existing_uid"),
 		}
 
 		// Configure separate backend
@@ -1187,13 +1166,11 @@ func Test_ProcessIncomingAppProjectWithUIDMismatch(t *testing.T) {
 		require.NoError(t, err)
 
 		existingAppProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "default",
-				Namespace: "argocd",
-				UID:       ktypes.UID("local_uid"),
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "stale_uid",
-				},
+			Name:      "default",
+			Namespace: "argocd",
+			UID:       ktypes.UID("local_uid"),
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "stale_uid",
 			},
 		}
 
@@ -1266,17 +1243,15 @@ func Test_UpdateApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, a)
 	app := &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "test",
-			Namespace:       "default",
-			ResourceVersion: "12345",
-			OwnerReferences: []v1.OwnerReference{
-				{
-					APIVersion: "argoproj.io/v1alpha1",
-					Kind:       "ApplicationSet",
-					Name:       "owner",
-					UID:        "uid-1",
-				},
+		Name:            "test",
+		Namespace:       "default",
+		ResourceVersion: "12345",
+		OwnerReferences: []v1.OwnerReference{
+			{
+				APIVersion: "argoproj.io/v1alpha1",
+				Kind:       "ApplicationSet",
+				Name:       "owner",
+				UID:        "uid-1",
 			},
 		},
 	}
@@ -1390,16 +1365,14 @@ func Test_CreateAppProject(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, a)
 	project := &v1alpha1.AppProject{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test",
-			Namespace: "default",
-			OwnerReferences: []v1.OwnerReference{
-				{
-					APIVersion: "argoproj.io/v1alpha1",
-					Kind:       "Application",
-					Name:       "owner",
-					UID:        "uid-1",
-				},
+		Name:      "test",
+		Namespace: "default",
+		OwnerReferences: []v1.OwnerReference{
+			{
+				APIVersion: "argoproj.io/v1alpha1",
+				Kind:       "Application",
+				Name:       "owner",
+				UID:        "uid-1",
 			},
 		}, Spec: v1alpha1.AppProjectSpec{
 			SourceNamespaces: []string{"default", "argocd"},
@@ -1452,17 +1425,15 @@ func Test_UpdateAppProject(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, a)
 	project := &v1alpha1.AppProject{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "test",
-			Namespace:       "argocd",
-			ResourceVersion: "12345",
-			OwnerReferences: []v1.OwnerReference{
-				{
-					APIVersion: "argoproj.io/v1alpha1",
-					Kind:       "Application",
-					Name:       "owner",
-					UID:        "uid-1",
-				},
+		Name:            "test",
+		Namespace:       "argocd",
+		ResourceVersion: "12345",
+		OwnerReferences: []v1.OwnerReference{
+			{
+				APIVersion: "argoproj.io/v1alpha1",
+				Kind:       "Application",
+				Name:       "owner",
+				UID:        "uid-1",
 			},
 		},
 		Spec: v1alpha1.AppProjectSpec{
@@ -1557,11 +1528,9 @@ func Test_UpdateAppProject(t *testing.T) {
 		require.NoError(t, err)
 
 		project := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:            "test-project",
-				Namespace:       "wrong-namespace", // This should be overridden
-				ResourceVersion: "12345",
-			},
+			Name:            "test-project",
+			Namespace:       "wrong-namespace", // This should be overridden
+			ResourceVersion: "12345",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceNamespaces: []string{"default"},
 			},
@@ -1604,12 +1573,10 @@ func Test_UpdateAppProject(t *testing.T) {
 		require.NoError(t, err)
 
 		project := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-project",
-				Namespace: "wrong-namespace", // This should be overridden
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "uid-1",
-				},
+			Name:      "test-project",
+			Namespace: "wrong-namespace", // This should be overridden
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "uid-1",
 			},
 			Spec: v1alpha1.AppProjectSpec{
 				SourceNamespaces: []string{"default"},
@@ -1648,12 +1615,10 @@ func Test_UpdateAppProject(t *testing.T) {
 		require.NoError(t, err)
 
 		project := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-project",
-				Namespace: "principal-namespace", // Different from agent
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "uid-1",
-				},
+			Name:      "test-project",
+			Namespace: "principal-namespace", // Different from agent
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "uid-1",
 			},
 			Spec: v1alpha1.AppProjectSpec{
 				SourceNamespaces: []string{"default"},
@@ -1699,17 +1664,15 @@ func Test_UpdateAppProject(t *testing.T) {
 func Test_ProcessIncomingRepositoryDropsOwnerReferences(t *testing.T) {
 	evs := event.NewEventSource("test")
 	incomingRepo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test-repo",
-			Namespace: "argocd",
-			UID:       ktypes.UID("source_uid"),
-			OwnerReferences: []v1.OwnerReference{
-				{
-					APIVersion: "external-secrets.io/v1",
-					Kind:       "ExternalSecret",
-					Name:       "test-repo",
-					UID:        "owner_uid",
-				},
+		Name:      "test-repo",
+		Namespace: "argocd",
+		UID:       ktypes.UID("source_uid"),
+		OwnerReferences: []v1.OwnerReference{
+			{
+				APIVersion: "external-secrets.io/v1",
+				Kind:       "ExternalSecret",
+				Name:       "test-repo",
+				UID:        "owner_uid",
 			},
 		},
 		Data: map[string][]byte{
@@ -1738,17 +1701,15 @@ func Test_ProcessIncomingRepositoryDropsOwnerReferences(t *testing.T) {
 func Test_ProcessIncomingRepositoryUpdateDropsOwnerReferences(t *testing.T) {
 	evs := event.NewEventSource("test")
 	incomingRepo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test-repo",
-			Namespace: "argocd",
-			UID:       ktypes.UID("source_uid"),
-			OwnerReferences: []v1.OwnerReference{
-				{
-					APIVersion: "external-secrets.io/v1",
-					Kind:       "ExternalSecret",
-					Name:       "test-repo",
-					UID:        "owner_uid",
-				},
+		Name:      "test-repo",
+		Namespace: "argocd",
+		UID:       ktypes.UID("source_uid"),
+		OwnerReferences: []v1.OwnerReference{
+			{
+				APIVersion: "external-secrets.io/v1",
+				Kind:       "ExternalSecret",
+				Name:       "test-repo",
+				UID:        "owner_uid",
 			},
 		},
 		Data: map[string][]byte{
@@ -1783,11 +1744,9 @@ func Test_ProcessIncomingRepositoryWithUIDMismatch(t *testing.T) {
 
 	// incomingRepo is the repository sent by the principal
 	incomingRepo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test-repo",
-			Namespace: "argocd",
-		},
-		Type: "Opaque",
+		Name:      "test-repo",
+		Namespace: "argocd",
+		Type:      "Opaque",
 		Data: map[string][]byte{
 			"url": []byte("https://github.com/test/repo"),
 		},
@@ -2099,11 +2058,9 @@ func Test_CreateRepository(t *testing.T) {
 	a.repoManager = repoMgr
 	require.NotNil(t, a)
 	repo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test",
-			Namespace: "default",
-		},
-		Type: "Opaque",
+		Name:      "test",
+		Namespace: "default",
+		Type:      "Opaque",
 		Data: map[string][]byte{
 			"url": []byte("https://github.com/test/repo"),
 		},
@@ -2152,12 +2109,10 @@ func Test_UpdateRepository(t *testing.T) {
 	a.repoManager = repoMgr
 	require.NotNil(t, a)
 	repo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "test",
-			Namespace:       "default",
-			ResourceVersion: "12345",
-		},
-		Type: "Opaque",
+		Name:            "test",
+		Namespace:       "default",
+		ResourceVersion: "12345",
+		Type:            "Opaque",
 		Data: map[string][]byte{
 			"url": []byte("https://github.com/test/repo"),
 		},
@@ -2324,10 +2279,8 @@ func Test_ProcessIncomingGPGKey(t *testing.T) {
 	evs := event.NewEventSource("test")
 
 	incomingCM := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "argocd-gpg-keys-cm",
-			Namespace: "argocd",
-		},
+		Name:      "argocd-gpg-keys-cm",
+		Namespace: "argocd",
 		Data: map[string]string{
 			"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 		},
@@ -2616,10 +2569,8 @@ func Test_CreateGPGKey(t *testing.T) {
 	a.mode = types.AgentModeManaged
 	require.NotNil(t, a)
 	cm := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "argocd-gpg-keys-cm",
-			Namespace: "argocd",
-		},
+		Name:      "argocd-gpg-keys-cm",
+		Namespace: "argocd",
 		Data: map[string]string{
 			"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 		},
@@ -2657,11 +2608,9 @@ func Test_UpdateGPGKey(t *testing.T) {
 	a.mode = types.AgentModeManaged
 	require.NotNil(t, a)
 	cm := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "argocd-gpg-keys-cm",
-			Namespace:       "argocd",
-			ResourceVersion: "12345",
-		},
+		Name:            "argocd-gpg-keys-cm",
+		Namespace:       "argocd",
+		ResourceVersion: "12345",
 		Data: map[string]string{
 			"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 		},
@@ -2805,13 +2754,11 @@ func Test_processIncomingApplication_TransitionUsesResolvedSourceUID(t *testing.
 	require.NoError(t, err)
 
 	existingApp := &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test",
-			Namespace: "argocd",
-			Annotations: map[string]string{
-				manager.SourceUIDAnnotation:    "old-source-uid",
-				manager.PrincipalUIDAnnotation: "principal-A",
-			},
+		Name:      "test",
+		Namespace: "argocd",
+		Annotations: map[string]string{
+			manager.SourceUIDAnnotation:    "old-source-uid",
+			manager.PrincipalUIDAnnotation: "principal-A",
 		},
 	}
 	incomingApp := existingApp.DeepCopy()
@@ -2923,10 +2870,8 @@ func Test_getTargetNamespaceForApp(t *testing.T) {
 				mode:                    tt.agentMode,
 			}
 			app := &v1alpha1.Application{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "myapp",
-					Namespace: tt.appNamespace,
-				},
+				Name:      "myapp",
+				Namespace: tt.appNamespace,
 			}
 			result := a.getTargetNamespaceForApp(app)
 			assert.Equal(t, tt.expected, result)
@@ -2951,11 +2896,9 @@ func Test_processIncomingApplication_AdoptsExistingApplications(t *testing.T) {
 	var updatedApp *v1alpha1.Application
 
 	incomingApp := &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test-app",
-			Namespace: "argocd",
-			UID:       ktypes.UID("new-app"),
-		},
+		Name:      "test-app",
+		Namespace: "argocd",
+		UID:       ktypes.UID("new-app"),
 	}
 
 	existingApp := incomingApp.DeepCopy()
