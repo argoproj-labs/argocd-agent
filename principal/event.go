@@ -44,6 +44,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ktypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/util/workqueue"
 )
@@ -1169,7 +1170,7 @@ func (s *Server) deleteOldPrefixedAppProject(ctx context.Context, agentName stri
 		key := appProjectLockKey(oldProject)
 		s.resourceLocks.Lock(key)
 		defer s.resourceLocks.Unlock(key)
-		s.deletions.MarkExpected(oldProject.UID)
+		s.deletions.MarkExpected(ktypes.UID(oldSourceUID))
 	}()
 
 	deletePropagation := backend.DeletePropagationForeground
