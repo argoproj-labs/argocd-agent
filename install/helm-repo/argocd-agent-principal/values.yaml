@@ -165,9 +165,10 @@ principal:
   additionalArgs: []
 
   listen:
-    # -- Interface address to listen on. Use "127.0.0.1" for header-based auth (prevents bypass);
-    # use "" (all interfaces) only with mTLS.
-    host: "127.0.0.1"
+    # -- Interface address to listen on. Empty means all interfaces. Header-based auth requires an explicit
+    # value, and the service mesh must be the only thing able to reach the principal: "0.0.0.0" when a sidecar (Istio, Linkerd)
+    # forwards to the pod IP, "127.0.0.1" only when the proxy that sets the header connects over localhost.
+    host: ""
     # -- gRPC server port.
     port: 8443
 
