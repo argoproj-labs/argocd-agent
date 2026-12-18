@@ -22,7 +22,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
@@ -38,12 +37,10 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Valid repository secret should be admitted",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -56,12 +53,10 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Valid repo-creds secret should be admitted",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo-creds",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
-					},
+				Name:      "test-repo-creds",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -74,13 +69,11 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Repository secret with skip sync label=true should be rejected",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-						config.SkipSyncLabel:      "true",
-					},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
+					config.SkipSyncLabel:      "true",
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -93,12 +86,10 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Repository secret in wrong namespace should be rejected",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: "wrong-namespace",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "test-repo",
+				Namespace: "wrong-namespace",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -111,11 +102,9 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Secret without repository label should be rejected",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-secret",
-					Namespace: namespace,
-					Labels:    map[string]string{},
-				},
+				Name:      "test-secret",
+				Namespace: namespace,
+				Labels:    map[string]string{},
 				Data: map[string][]byte{
 					"project": []byte("default"),
 					"url":     []byte("https://github.com/example/repo.git"),
@@ -127,12 +116,10 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Repository secret without project data should be rejected",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"url": []byte("https://github.com/example/repo.git"),
@@ -144,12 +131,10 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Repository secret with empty project should be rejected",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte(""),
@@ -162,12 +147,10 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Repository secret with nil data should be rejected",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: nil,
 			},
@@ -177,11 +160,9 @@ func TestDefaultFilterChain_RepositoryFiltering(t *testing.T) {
 		{
 			name: "Repository secret with nil labels should be rejected",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels:    nil,
-				},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels:    nil,
 				Data: map[string][]byte{
 					"project": []byte("default"),
 					"url":     []byte("https://github.com/example/repo.git"),
@@ -212,12 +193,10 @@ func TestIsValidRepositorySecret(t *testing.T) {
 		{
 			name: "Valid repository secret",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte("my-project"),
@@ -230,12 +209,10 @@ func TestIsValidRepositorySecret(t *testing.T) {
 		{
 			name: "Valid repo-creds secret",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo-creds",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
-					},
+				Name:      "test-repo-creds",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
 				},
 				Data: map[string][]byte{
 					"project": []byte("my-project"),
@@ -248,13 +225,11 @@ func TestIsValidRepositorySecret(t *testing.T) {
 		{
 			name: "Repository secret with skip sync label (should still be valid at this level)",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-repo",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-						config.SkipSyncLabel:      "true",
-					},
+				Name:      "test-repo",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
+					config.SkipSyncLabel:      "true",
 				},
 				Data: map[string][]byte{
 					"project": []byte("my-project"),
@@ -267,12 +242,10 @@ func TestIsValidRepositorySecret(t *testing.T) {
 		{
 			name: "Wrong secret type",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-secret",
-					Namespace: namespace,
-					Labels: map[string]string{
-						common.LabelKeySecretType: "cluster",
-					},
+				Name:      "test-secret",
+				Namespace: namespace,
+				Labels: map[string]string{
+					common.LabelKeySecretType: "cluster",
 				},
 				Data: map[string][]byte{
 					"project": []byte("my-project"),

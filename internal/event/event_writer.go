@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -561,7 +562,7 @@ func deduplicateEventMessageItems(items *[]*eventMessage, logCtx *logrus.Entry) 
 	// Work backwards through the list:
 	// - Items at the end of the list are 'fresher', items at the beginning of the list are more stale
 	// - We thus remove items early in the list in favour of those that are later in the list
-	for idx := len(*items) - 1; idx >= 0; idx-- {
+	for idx := range slices.Backward(*items) {
 		item := (*items)[idx]
 
 		myType := item.event.Type()

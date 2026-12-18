@@ -56,10 +56,8 @@ func (suite *RedisProxyTestSuite) Test_RedisProxy_ManagedAgent_Argo() {
 
 	// Create a managed application in the principal's cluster
 	appOnPrincipal := v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-app",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "my-app",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{
@@ -252,10 +250,8 @@ func (suite *RedisProxyTestSuite) Test_RedisProxy_AutonomousAgent_Argo() {
 
 	// Create an autonomous agent application in the principal's cluster
 	appOnAutonomous := v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-app",
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      "my-app",
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{
@@ -286,10 +282,8 @@ func (suite *RedisProxyTestSuite) Test_RedisProxy_AutonomousAgent_Argo() {
 
 	// Sync the app
 	appOnPrincipal := v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-app",
-			Namespace: "agent-autonomous",
-		},
+		Name:      "my-app",
+		Namespace: "agent-autonomous",
 	}
 
 	argoClient := fixture.NewArgoClient(argoEndpoint, "admin", password)
@@ -460,10 +454,8 @@ outer:
 		}
 
 		appForGet := v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      appParam.Name,
-				Namespace: appParam.Namespace,
-			},
+			Name:      appParam.Name,
+			Namespace: appParam.Namespace,
 		}
 
 		// Get the current application data

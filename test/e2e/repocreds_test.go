@@ -37,12 +37,10 @@ type RepoCredsTestSuite struct {
 // Create a new repo-creds secret
 func newRepoCreds() corev1.Secret {
 	return corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-repo-creds",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
-			},
+		Name:      "test-repo-creds",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepoCreds,
 		},
 		Data: map[string][]byte{
 			"project": []byte("test-app-project"),
@@ -55,10 +53,8 @@ func newRepoCreds() corev1.Secret {
 func (suite *RepoCredsTestSuite) createAppProjectAndWaitForSync() *argoapp.AppProject {
 	requires := suite.Require()
 	appProject := &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-app-project",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "test-app-project",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{

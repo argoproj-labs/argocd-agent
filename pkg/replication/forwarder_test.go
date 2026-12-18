@@ -29,7 +29,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // fakeReplicaStream is a ReplicaStream that records what is sent to it.
@@ -89,7 +88,7 @@ func (s *blockingStream) Send(ev *ReplicatedEvent) error {
 
 func newTestEvent(t *testing.T) *event.Event {
 	t.Helper()
-	app := &v1alpha1.Application{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "argocd", UID: "uid-1", ResourceVersion: "1"}}
+	app := &v1alpha1.Application{Name: "app", Namespace: "argocd", UID: "uid-1", ResourceVersion: "1"}
 	return event.New(event.NewEventSource("test").ApplicationEvent(event.SpecUpdate, app), targets.Application)
 }
 

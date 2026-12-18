@@ -19,11 +19,9 @@ import (
 func Test_TLSCertFromSecret(t *testing.T) {
 	t.Run("Secret not found", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-one",
-				Namespace: "argocd",
-			},
-			Type: tlsTypeLabelValue,
+			Name:      "tls-one",
+			Namespace: "argocd",
+			Type:      tlsTypeLabelValue,
 			Data: map[string][]byte{
 				tlsCertFieldName: testutil.MustReadFile("testdata/001_test_cert.pem"),
 				tlsKeyFieldName:  testutil.MustReadFile("testdata/001_test_key.pem"),
@@ -36,11 +34,9 @@ func Test_TLSCertFromSecret(t *testing.T) {
 	})
 	t.Run("Valid secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-one",
-				Namespace: "argocd",
-			},
-			Type: tlsTypeLabelValue,
+			Name:      "tls-one",
+			Namespace: "argocd",
+			Type:      tlsTypeLabelValue,
 			Data: map[string][]byte{
 				tlsCertFieldName: testutil.MustReadFile("testdata/001_test_cert.pem"),
 				tlsKeyFieldName:  testutil.MustReadFile("testdata/001_test_key.pem"),
@@ -53,12 +49,10 @@ func Test_TLSCertFromSecret(t *testing.T) {
 	})
 	t.Run("Missing data in secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-one",
-				Namespace: "argocd",
-			},
-			Type: tlsTypeLabelValue,
-			Data: nil,
+			Name:      "tls-one",
+			Namespace: "argocd",
+			Type:      tlsTypeLabelValue,
+			Data:      nil,
 		}
 		kcl := kube.NewFakeClientsetWithResources(secret)
 		cert, err := TLSCertFromSecret(context.TODO(), kcl, "argocd", "tls-one")
@@ -67,11 +61,9 @@ func Test_TLSCertFromSecret(t *testing.T) {
 	})
 	t.Run("Missing cert in secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-one",
-				Namespace: "argocd",
-			},
-			Type: tlsTypeLabelValue,
+			Name:      "tls-one",
+			Namespace: "argocd",
+			Type:      tlsTypeLabelValue,
 			Data: map[string][]byte{
 				tlsKeyFieldName: testutil.MustReadFile("testdata/001_test_key.pem"),
 			},
@@ -83,11 +75,9 @@ func Test_TLSCertFromSecret(t *testing.T) {
 	})
 	t.Run("Missing key in secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-one",
-				Namespace: "argocd",
-			},
-			Type: tlsTypeLabelValue,
+			Name:      "tls-one",
+			Namespace: "argocd",
+			Type:      tlsTypeLabelValue,
 			Data: map[string][]byte{
 				tlsCertFieldName: testutil.MustReadFile("testdata/001_test_cert.pem"),
 			},
@@ -100,10 +90,8 @@ func Test_TLSCertFromSecret(t *testing.T) {
 
 	t.Run("Not a TLS secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-one",
-				Namespace: "argocd",
-			},
+			Name:      "tls-one",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				tlsKeyFieldName:  testutil.MustReadFile("testdata/001_test_key.pem"),
 				tlsCertFieldName: testutil.MustReadFile("testdata/001_test_cert.pem"),
@@ -117,11 +105,9 @@ func Test_TLSCertFromSecret(t *testing.T) {
 
 	t.Run("Invalid data in secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "tls-one",
-				Namespace: "argocd",
-			},
-			Type: tlsTypeLabelValue,
+			Name:      "tls-one",
+			Namespace: "argocd",
+			Type:      tlsTypeLabelValue,
 			Data: map[string][]byte{
 				tlsKeyFieldName:  []byte("something"),
 				tlsCertFieldName: []byte("someother"),
@@ -166,10 +152,8 @@ func Test_TlsCertToSecret(t *testing.T) {
 func Test_X509CertPoolFromSecret(t *testing.T) {
 	certPem := testutil.MustReadFile("testdata/001_test_cert.pem")
 	s := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "ca-certs",
-			Namespace: "argocd",
-		},
+		Name:      "ca-certs",
+		Namespace: "argocd",
 		Data: map[string][]byte{
 			"ca.crt":  []byte(certPem),
 			"tls.crt": []byte(certPem),
@@ -212,10 +196,8 @@ func Test_TransportFromConfig(t *testing.T) {
 	certPem := testutil.MustReadFile("testdata/001_test_cert.pem")
 	t.Run("Valid embedded client certificate data", func(t *testing.T) {
 		restConf := &rest.Config{
-			TLSClientConfig: rest.TLSClientConfig{
-				CertData: []byte(certPem),
-				KeyData:  []byte(keyPem),
-			},
+			CertData: []byte(certPem),
+			KeyData:  []byte(keyPem),
 		}
 		ht, err := TransportFromConfig(restConf)
 		assert.NoError(t, err)
@@ -223,10 +205,8 @@ func Test_TransportFromConfig(t *testing.T) {
 	})
 	t.Run("Invalid embedded client certificate data", func(t *testing.T) {
 		restConf := &rest.Config{
-			TLSClientConfig: rest.TLSClientConfig{
-				CertData: []byte("foo"),
-				KeyData:  []byte("bar"),
-			},
+			CertData: []byte("foo"),
+			KeyData:  []byte("bar"),
 		}
 		ht, err := TransportFromConfig(restConf)
 		assert.Error(t, err)
@@ -234,10 +214,8 @@ func Test_TransportFromConfig(t *testing.T) {
 	})
 	t.Run("Valid client certificate data in file", func(t *testing.T) {
 		restConf := &rest.Config{
-			TLSClientConfig: rest.TLSClientConfig{
-				CertFile: "testdata/001_test_cert.pem",
-				KeyFile:  "testdata/001_test_key.pem",
-			},
+			CertFile: "testdata/001_test_cert.pem",
+			KeyFile:  "testdata/001_test_key.pem",
 		}
 		ht, err := TransportFromConfig(restConf)
 		assert.NoError(t, err)
@@ -245,10 +223,8 @@ func Test_TransportFromConfig(t *testing.T) {
 	})
 	t.Run("Client certificate data from non-existing file", func(t *testing.T) {
 		restConf := &rest.Config{
-			TLSClientConfig: rest.TLSClientConfig{
-				CertFile: "testdata/00x_test_cert.pem",
-				KeyFile:  "testdata/00x_test_key.pem",
-			},
+			CertFile: "testdata/00x_test_cert.pem",
+			KeyFile:  "testdata/00x_test_key.pem",
 		}
 		ht, err := TransportFromConfig(restConf)
 		assert.Error(t, err)
@@ -271,10 +247,8 @@ func Test_JWTSigningKeyFromSecret(t *testing.T) {
 	t.Run("Valid JWT key secret", func(t *testing.T) {
 		jwtKeyPem := testutil.MustReadFile("testdata/001_test_key.pem")
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "jwt-secret",
-				Namespace: "argocd",
-			},
+			Name:      "jwt-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				jwtKeyFieldName: jwtKeyPem,
 			},
@@ -287,11 +261,9 @@ func Test_JWTSigningKeyFromSecret(t *testing.T) {
 
 	t.Run("Empty secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "jwt-secret",
-				Namespace: "argocd",
-			},
-			Data: nil,
+			Name:      "jwt-secret",
+			Namespace: "argocd",
+			Data:      nil,
 		}
 		kcl := kube.NewFakeClientsetWithResources(secret)
 		_, err := JWTSigningKeyFromSecret(context.TODO(), kcl, "argocd", "jwt-secret")
@@ -300,10 +272,8 @@ func Test_JWTSigningKeyFromSecret(t *testing.T) {
 
 	t.Run("Missing JWT key in secret", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "jwt-secret",
-				Namespace: "argocd",
-			},
+			Name:      "jwt-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"other-field": []byte("some data"),
 			},
@@ -315,10 +285,8 @@ func Test_JWTSigningKeyFromSecret(t *testing.T) {
 
 	t.Run("Invalid JWT key data", func(t *testing.T) {
 		secret := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "jwt-secret",
-				Namespace: "argocd",
-			},
+			Name:      "jwt-secret",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				jwtKeyFieldName: []byte("invalid key data"),
 			},
@@ -332,7 +300,7 @@ func Test_JWTSigningKeyFromSecret(t *testing.T) {
 func Test_X509CertPoolFromSecret_InvalidData(t *testing.T) {
 	certPem := testutil.MustReadFile("testdata/001_test_cert.pem")
 	s := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "ca-certs", Namespace: "argocd"},
+		Name: "ca-certs", Namespace: "argocd",
 		Data: map[string][]byte{
 			"ca.crt": []byte(certPem),
 			"junk":   []byte("not a certificate"),
@@ -341,7 +309,7 @@ func Test_X509CertPoolFromSecret_InvalidData(t *testing.T) {
 	kcl := kube.NewFakeClientsetWithResources(s)
 
 	t.Run("a secret without data is an error", func(t *testing.T) {
-		empty := &v1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "empty", Namespace: "argocd"}}
+		empty := &v1.Secret{Name: "empty", Namespace: "argocd"}
 		pool, err := X509CertPoolFromSecret(context.TODO(), kube.NewFakeClientsetWithResources(empty), "argocd", "empty")
 
 		require.ErrorContains(t, err, "argocd/empty: empty secret")
@@ -374,7 +342,7 @@ func Test_X509CertPoolFromSecret_InvalidData(t *testing.T) {
 
 func Test_JWTSigningKeyFromSecret_InvalidKey(t *testing.T) {
 	secret := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "jwt-secret", Namespace: "argocd"},
+		Name: "jwt-secret", Namespace: "argocd",
 		Data: map[string][]byte{
 			jwtKeyFieldName: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("junk")}),
 		},

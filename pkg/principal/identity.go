@@ -48,10 +48,8 @@ func EnsurePrincipalUID(ctx context.Context, client kubernetes.Interface, namesp
 
 	uid := uuid.New().String()
 	cm = &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      IdentityConfigMapName,
-			Namespace: namespace,
-		},
+		Name:      IdentityConfigMapName,
+		Namespace: namespace,
 		Data: map[string]string{
 			identityKey: uid,
 		},

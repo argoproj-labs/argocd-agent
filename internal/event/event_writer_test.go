@@ -29,7 +29,6 @@ import (
 	"github.com/argoproj-labs/argocd-agent/pkg/api/grpc/eventstreamapi"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/require"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -37,21 +36,17 @@ func TestEventWriter(t *testing.T) {
 	es := NewEventSource("test")
 
 	app1 := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            "app1",
-			Namespace:       "test",
-			ResourceVersion: "1",
-			UID:             "1234",
-		},
+		Name:            "app1",
+		Namespace:       "test",
+		ResourceVersion: "1",
+		UID:             "1234",
 	}
 
 	app2 := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            "app2",
-			Namespace:       "test",
-			ResourceVersion: "1",
-			UID:             "1234",
-		},
+		Name:            "app2",
+		Namespace:       "test",
+		ResourceVersion: "1",
+		UID:             "1234",
 	}
 
 	eventWriterLogger := logrus.StandardLogger().WithField("module", "EventWriter")
@@ -199,12 +194,10 @@ func TestEventWriter(t *testing.T) {
 				defer wg.Done()
 				for j := range numOpsPerGoroutine {
 					app := &v1alpha1.Application{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:            fmt.Sprintf("app-%d", id),
-							Namespace:       "test",
-							ResourceVersion: fmt.Sprintf("%d", j),
-							UID:             types.UID(fmt.Sprintf("%d", id)),
-						},
+						Name:            fmt.Sprintf("app-%d", id),
+						Namespace:       "test",
+						ResourceVersion: fmt.Sprintf("%d", j),
+						UID:             types.UID(fmt.Sprintf("%d", id)),
 					}
 					ev := es.ApplicationEvent(SpecUpdate, app)
 					evSender.Add(ev)
@@ -220,12 +213,10 @@ func TestEventWriter(t *testing.T) {
 				time.Sleep(10 * time.Millisecond)
 				for j := 0; j < numOpsPerGoroutine/2; j++ {
 					app := &v1alpha1.Application{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:            fmt.Sprintf("app-%d", id),
-							Namespace:       "test",
-							ResourceVersion: fmt.Sprintf("%d", j),
-							UID:             types.UID(fmt.Sprintf("%d", id)),
-						},
+						Name:            fmt.Sprintf("app-%d", id),
+						Namespace:       "test",
+						ResourceVersion: fmt.Sprintf("%d", j),
+						UID:             types.UID(fmt.Sprintf("%d", id)),
 					}
 					ev := es.ApplicationEvent(SpecUpdate, app)
 					evSender.Remove(ev)
@@ -461,11 +452,9 @@ func TestEventWriter(t *testing.T) {
 func TestDeduplicateEventMessageItems(t *testing.T) {
 	es := NewEventSource("dedupe-test")
 	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "app",
-			Namespace: "ns",
-			UID:       "uid-a",
-		},
+		Name:      "app",
+		Namespace: "ns",
+		UID:       "uid-a",
 	}
 	testLog := logrus.NewEntry(logrus.New())
 
@@ -630,14 +619,12 @@ func TestSendWaitingEvents_CancelStopsSendsWithinThePass(t *testing.T) {
 	evSender := NewEventWriter("test", fs, eventWriterLogger)
 
 	const numEvents = 50
-	for i := 0; i < numEvents; i++ {
+	for i := range numEvents {
 		evSender.Add(es.ApplicationEvent(Create, &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            fmt.Sprintf("app-%d", i),
-				Namespace:       "test",
-				ResourceVersion: "1",
-				UID:             types.UID(fmt.Sprintf("uid-%d", i)),
-			},
+			Name:            fmt.Sprintf("app-%d", i),
+			Namespace:       "test",
+			ResourceVersion: "1",
+			UID:             types.UID(fmt.Sprintf("uid-%d", i)),
 		}))
 	}
 

@@ -84,11 +84,9 @@ func TLSCertToSecret(ctx context.Context, kube kubernetes.Interface, namespace, 
 		return err
 	}
 	secret := &v1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-		},
-		Type: tlsTypeLabelValue,
+		Namespace: namespace,
+		Name:      name,
+		Type:      tlsTypeLabelValue,
 		Data: map[string][]byte{
 			tlsCertFieldName: []byte(certPem),
 			tlsKeyFieldName:  []byte(keyPem),

@@ -450,10 +450,8 @@ func (s *Server) processApplicationEvent(ctx context.Context, agentName string, 
 		}
 
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      errData.ResourceName,
-				Namespace: errData.ResourceNamespace,
-			},
+			Name:      errData.ResourceName,
+			Namespace: errData.ResourceNamespace,
 			Status: v1alpha1.ApplicationStatus{
 				Health: v1alpha1.AppHealthStatus{
 					Status: health.HealthStatusDegraded,
@@ -1079,10 +1077,8 @@ func (s *Server) createNamespaceIfNotExist(ctx context.Context, name string) (bo
 			return false, err
 		} else {
 			_, err = s.kubeClient.Clientset.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
-				ObjectMeta: v1.ObjectMeta{
-					Name:   name,
-					Labels: s.autoNamespaceLabels,
-				},
+				Name:   name,
+				Labels: s.autoNamespaceLabels,
 			},
 				v1.CreateOptions{})
 			return true, err

@@ -21,7 +21,6 @@ import (
 	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func Test_isValidGPGKeysConfigMap(t *testing.T) {
@@ -34,10 +33,8 @@ func Test_isValidGPGKeysConfigMap(t *testing.T) {
 		{
 			name: "valid GPG keys ConfigMap",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: "argocd",
-				},
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: "argocd",
 				Data: map[string]string{
 					"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 				},
@@ -48,10 +45,8 @@ func Test_isValidGPGKeysConfigMap(t *testing.T) {
 		{
 			name: "ConfigMap in wrong namespace",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: "other-namespace",
-				},
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: "other-namespace",
 			},
 			namespace: "argocd",
 			want:      false,
@@ -59,10 +54,8 @@ func Test_isValidGPGKeysConfigMap(t *testing.T) {
 		{
 			name: "ConfigMap with wrong name",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-other-configmap",
-					Namespace: "argocd",
-				},
+				Name:      "some-other-configmap",
+				Namespace: "argocd",
 			},
 			namespace: "argocd",
 			want:      false,
@@ -70,10 +63,8 @@ func Test_isValidGPGKeysConfigMap(t *testing.T) {
 		{
 			name: "ConfigMap with wrong name and wrong namespace",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-other-configmap",
-					Namespace: "other-namespace",
-				},
+				Name:      "some-other-configmap",
+				Namespace: "other-namespace",
 			},
 			namespace: "argocd",
 			want:      false,
@@ -81,11 +72,9 @@ func Test_isValidGPGKeysConfigMap(t *testing.T) {
 		{
 			name: "valid GPG keys ConfigMap with empty data",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: "argocd",
-				},
-				Data: map[string]string{},
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: "argocd",
+				Data:      map[string]string{},
 			},
 			namespace: "argocd",
 			want:      true,
@@ -93,10 +82,8 @@ func Test_isValidGPGKeysConfigMap(t *testing.T) {
 		{
 			name: "valid GPG keys ConfigMap in custom namespace",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: "custom-namespace",
-				},
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: "custom-namespace",
 			},
 			namespace: "custom-namespace",
 			want:      true,
@@ -124,10 +111,8 @@ func TestDefaultFilterChain_GPGKeyFiltering(t *testing.T) {
 		{
 			name: "Valid GPG keys ConfigMap should be admitted",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: namespace,
-				},
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: namespace,
 				Data: map[string]string{
 					"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 				},
@@ -138,10 +123,8 @@ func TestDefaultFilterChain_GPGKeyFiltering(t *testing.T) {
 		{
 			name: "ConfigMap with wrong name should be rejected",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-other-configmap",
-					Namespace: namespace,
-				},
+				Name:      "some-other-configmap",
+				Namespace: namespace,
 			},
 			expected: false,
 			reason:   "ConfigMap with wrong name should be rejected",
@@ -149,10 +132,8 @@ func TestDefaultFilterChain_GPGKeyFiltering(t *testing.T) {
 		{
 			name: "ConfigMap in wrong namespace should be rejected",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: "wrong-namespace",
-				},
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: "wrong-namespace",
 			},
 			expected: false,
 			reason:   "GPG keys ConfigMap in wrong namespace should be rejected",
@@ -160,11 +141,9 @@ func TestDefaultFilterChain_GPGKeyFiltering(t *testing.T) {
 		{
 			name: "ConfigMap with nil data should still be admitted",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: namespace,
-				},
-				Data: nil,
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: namespace,
+				Data:      nil,
 			},
 			expected: true,
 			reason:   "GPG keys ConfigMap with nil data should still be admitted based on name/namespace",
@@ -172,11 +151,9 @@ func TestDefaultFilterChain_GPGKeyFiltering(t *testing.T) {
 		{
 			name: "ConfigMap with skip sync label should be rejected",
 			cm: &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      common.ArgoCDGPGKeysConfigMapName,
-					Namespace: namespace,
-					Labels:    map[string]string{config.SkipSyncLabel: "true"},
-				},
+				Name:      common.ArgoCDGPGKeysConfigMapName,
+				Namespace: namespace,
+				Labels:    map[string]string{config.SkipSyncLabel: "true"},
 			},
 			expected: false,
 		},

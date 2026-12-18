@@ -225,10 +225,8 @@ func TestCreateKubernetesLogStream(t *testing.T) {
 		agent := createTestAgentWithKubeClient()
 		// Create a test pod
 		pod := &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      logReq.PodName,
-				Namespace: logReq.Namespace,
-			},
+			Name:      logReq.PodName,
+			Namespace: logReq.Namespace,
 			Spec: corev1.PodSpec{
 				Containers: []corev1.Container{
 					{

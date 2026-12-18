@@ -32,7 +32,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type confirmMissingTestServer struct {
@@ -451,12 +450,10 @@ func TestProtoToReplicatedEvent_ConvertsCloudEvent(t *testing.T) {
 
 	t.Run("Application", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "my-app",
-				Namespace:       "argocd",
-				UID:             "abc-123",
-				ResourceVersion: "1",
-			},
+			Name:            "my-app",
+			Namespace:       "argocd",
+			UID:             "abc-123",
+			ResourceVersion: "1",
 		}
 
 		cloudEvent := evSource.ApplicationEvent(event.Create, app)
@@ -488,12 +485,10 @@ func TestProtoToReplicatedEvent_ConvertsCloudEvent(t *testing.T) {
 
 	t.Run("AppProject", func(t *testing.T) {
 		proj := &v1alpha1.AppProject{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "my-project",
-				Namespace:       "argocd",
-				UID:             "def-456",
-				ResourceVersion: "2",
-			},
+			Name:            "my-project",
+			Namespace:       "argocd",
+			UID:             "def-456",
+			ResourceVersion: "2",
 		}
 
 		cloudEvent := evSource.AppProjectEvent(event.Create, proj)

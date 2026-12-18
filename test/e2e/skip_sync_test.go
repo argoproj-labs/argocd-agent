@@ -38,12 +38,10 @@ func (suite *SkipSyncTestSuite) Test_Application_SkipSync() {
 
 	// Create an Application on the principal's cluster with skip sync label
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "skip-sync-app",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-			Labels: map[string]string{
-				config.SkipSyncLabel: "true",
-			},
+		Name:      "skip-sync-app",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
+		Labels: map[string]string{
+			config.SkipSyncLabel: "true",
 		},
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
@@ -80,12 +78,10 @@ func (suite *SkipSyncTestSuite) Test_Application_SkipSync_False() {
 
 	// Create an Application on the principal's cluster with skip sync label set to false
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "no-skip-sync-app",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-			Labels: map[string]string{
-				config.SkipSyncLabel: "false",
-			},
+		Name:      "no-skip-sync-app",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
+		Labels: map[string]string{
+			config.SkipSyncLabel: "false",
 		},
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
@@ -115,12 +111,10 @@ func (suite *SkipSyncTestSuite) Test_AppProject_SkipSync() {
 
 	// Create an AppProject on the principal's cluster with skip sync label
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "skip-sync-project",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				config.SkipSyncLabel: "true",
-			},
+		Name:      "skip-sync-project",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			config.SkipSyncLabel: "true",
 		},
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
@@ -158,10 +152,8 @@ func (suite *SkipSyncTestSuite) Test_Repository_SkipSync() {
 
 	// First create a valid AppProject that would normally allow repository sync
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "repo-project",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "repo-project",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -187,13 +179,11 @@ func (suite *SkipSyncTestSuite) Test_Repository_SkipSync() {
 
 	// Create a Repository on the principal's cluster with skip sync label
 	sourceRepo := corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "skip-sync-repo",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-				config.SkipSyncLabel:      "true",
-			},
+		Name:      "skip-sync-repo",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
+			config.SkipSyncLabel:      "true",
 		},
 		Data: map[string][]byte{
 			"project": []byte("repo-project"),
@@ -226,10 +216,8 @@ func (suite *SkipSyncTestSuite) Test_Application_SkipSync_Update() {
 
 	// Create an Application on the principal's cluster without skip sync label
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "update-skip-sync-app",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "update-skip-sync-app",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{

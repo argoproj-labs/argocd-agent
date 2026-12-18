@@ -19,6 +19,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/argoproj-labs/argocd-agent/internal/logging/logfields"
@@ -175,11 +176,12 @@ func (r *Remote) noteClientCertificate(cert tls.Certificate) {
 // certificateIdentity returns the certificate fields the principal can read
 // the agent name from: the subject and the URI SANs.
 func certificateIdentity(leaf *x509.Certificate) string {
-	identity := leaf.Subject.String()
+	var identity strings.Builder
+	identity.WriteString(leaf.Subject.String())
 	for _, uri := range leaf.URIs {
-		identity += " " + uri.String()
+		identity.WriteString(" " + uri.String())
 	}
-	return identity
+	return identity.String()
 }
 
 // StartTLSReload watches the configured client certificate and root CA sources

@@ -92,10 +92,8 @@ ARGOCD_PRINCIPAL_DESTINATION_BASED_MAPPING=true`)
 
 	// Capture original AppProject SourceNamespaces before modifying
 	defaultAppProject := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "default",
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      "default",
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err = suite.ManagedAgentClient.Get(suite.Ctx, types.NamespacedName{
 		Name:      "default",
@@ -106,10 +104,8 @@ ARGOCD_PRINCIPAL_DESTINATION_BASED_MAPPING=true`)
 
 	// Capture original ConfigMap state before modifying
 	origConfigMap := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-cmd-params-cm",
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      "argocd-cmd-params-cm",
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err = suite.ManagedAgentClient.Get(suite.Ctx, types.NamespacedName{
 		Name:      "argocd-cmd-params-cm",
@@ -132,10 +128,8 @@ ARGOCD_PRINCIPAL_DESTINATION_BASED_MAPPING=true`)
 
 	// Update argocd-cmd-params-cm to allow applications in any namespace
 	acm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-cmd-params-cm",
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      "argocd-cmd-params-cm",
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err = fixture.EnsureUpdate(suite.Ctx, suite.ManagedAgentClient, acm, func(obj fixture.KubeObject) {
 		configMap := obj.(*corev1.ConfigMap)
@@ -168,10 +162,8 @@ func (suite *DestinationMappingTestSuite) TearDownSuite() {
 
 	// Restore original AppProject SourceNamespaces
 	defaultAppProject := &v1alpha1.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "default",
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      "default",
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err := fixture.EnsureUpdate(suite.Ctx, suite.ManagedAgentClient, defaultAppProject, func(obj fixture.KubeObject) {
 		appProject := obj.(*v1alpha1.AppProject)
@@ -181,10 +173,8 @@ func (suite *DestinationMappingTestSuite) TearDownSuite() {
 
 	// Restore original ConfigMap state
 	acm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-cmd-params-cm",
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      "argocd-cmd-params-cm",
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err = fixture.EnsureUpdate(suite.Ctx, suite.ManagedAgentClient, acm, func(obj fixture.KubeObject) {
 		configMap := obj.(*corev1.ConfigMap)
@@ -209,10 +199,8 @@ func (suite *DestinationMappingTestSuite) TearDownSuite() {
 // createAppForDestMappingTests creates a standard test application for destination mapping tests (managed mode)
 func createAppForDestMappingTests(name, namespace string, autoSync bool) *v1alpha1.Application {
 	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{
@@ -240,10 +228,8 @@ func createAppForDestMappingTests(name, namespace string, autoSync bool) *v1alph
 // createAutonomousAppForDestMappingTests creates a test application for the autonomous agent
 func createAutonomousAppForDestMappingTests(name, namespace, targetNamespace string) *v1alpha1.Application {
 	return &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{
@@ -276,7 +262,7 @@ func (suite *DestinationMappingTestSuite) TestAppCreatedInOriginalNamespace() {
 	app := createAppForDestMappingTests(appName, appNs, true)
 
 	// Create the app namespace on the principal first (required for Application CR)
-	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: appNs}}
+	ns := &corev1.Namespace{Name: appNs}
 	err := suite.PrincipalClient.Create(suite.Ctx, ns, metav1.CreateOptions{})
 	if err != nil && !errors.IsAlreadyExists(err) {
 		requires.NoError(err)
@@ -295,7 +281,7 @@ func (suite *DestinationMappingTestSuite) TestAppCreatedInOriginalNamespace() {
 		err = fixture.EnsureDeletion(suite.Ctx, suite.PrincipalClient, app)
 		requires.NoError(err)
 		// Also clean up namespace on agent if it was created
-		agentNs := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: appNs}}
+		agentNs := &corev1.Namespace{Name: appNs}
 		err = fixture.EnsureDeletion(suite.Ctx, suite.ManagedAgentClient, agentNs)
 		requires.NoError(err)
 	}()
@@ -374,10 +360,8 @@ func (suite *DestinationMappingTestSuite) TestAppProjectSync() {
 	t.Log("Create an appProject on the principal without source namespaces")
 	appProjectName := "destmap-appproject-test"
 	appProject := &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appProjectName,
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      appProjectName,
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{Name: destMapAgentName},
@@ -575,10 +559,8 @@ func (suite *DestinationMappingTestSuite) TestCascadeDelete() {
 	t.Log("Ensure that finalizers and deletion timestamp are synced to managed-agent")
 	requires.Eventually(func() bool {
 		app := argoapp.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      appName,
-				Namespace: destMapAgentNamespace,
-			},
+			Name:      appName,
+			Namespace: destMapAgentNamespace,
 		}
 		err := suite.ManagedAgentClient.Get(suite.Ctx, fixture.ToNamespacedName(&app), &app, metav1.GetOptions{})
 		return err == nil && app.DeletionTimestamp != nil && len(app.Finalizers) > 0
@@ -835,7 +817,7 @@ func (suite *DestinationMappingTestSuite) TestAutonomousSpecUpdate() {
 	defer func() {
 		err = fixture.EnsureDeletion(suite.Ctx, suite.AutonomousAgentClient, app)
 		requires.NoError(err)
-		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: targetNamespace}}
+		ns := &corev1.Namespace{Name: targetNamespace}
 		err = fixture.EnsureDeletion(suite.Ctx, suite.AutonomousAgentClient, ns)
 		requires.NoError(err)
 	}()

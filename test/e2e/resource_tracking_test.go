@@ -16,6 +16,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,8 +46,8 @@ func (suite *ResourceTrackingTestSuite) getTestNamespace() string {
 	testName := suite.T().Name()
 	// Extract just the test method name (after the last /)
 	parts := []rune(testName)
-	for i := len(parts) - 1; i >= 0; i-- {
-		if parts[i] == '/' {
+	for i, part := range slices.Backward(parts) {
+		if part == '/' {
 			testName = string(parts[i+1:])
 			break
 		}
@@ -63,9 +64,7 @@ func (suite *ResourceTrackingTestSuite) SetupTest() {
 
 	// Create a unique namespace for this test
 	namespace := corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: suite.getTestNamespace(),
-		},
+		Name: suite.getTestNamespace(),
 	}
 	err := suite.ManagedAgentClient.Create(suite.Ctx, &namespace, metav1.CreateOptions{})
 	requires.NoError(err)
@@ -74,9 +73,7 @@ func (suite *ResourceTrackingTestSuite) SetupTest() {
 func (suite *ResourceTrackingTestSuite) TearDownTest() {
 	// Clean up the namespace
 	namespace := &corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: suite.getTestNamespace(),
-		},
+		Name: suite.getTestNamespace(),
 	}
 	err := fixture.EnsureDeletion(suite.Ctx, suite.ManagedAgentClient, namespace)
 	if err != nil {
@@ -85,10 +82,8 @@ func (suite *ResourceTrackingTestSuite) TearDownTest() {
 
 	// Reset the argocd-cm ConfigMap to default tracking method
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-cm",
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      "argocd-cm",
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err = fixture.EnsureUpdate(suite.Ctx, suite.ManagedAgentClient, cm, func(obj fixture.KubeObject) {
 		cm := obj.(*corev1.ConfigMap)
@@ -131,10 +126,8 @@ func (suite *ResourceTrackingTestSuite) runTrackingTest(
 
 	// Configure Argo CD tracking method
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-cm",
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      "argocd-cm",
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err := fixture.EnsureUpdate(suite.Ctx, suite.ManagedAgentClient, cm, func(obj fixture.KubeObject) {
 		cm := obj.(*corev1.ConfigMap)
@@ -147,10 +140,8 @@ func (suite *ResourceTrackingTestSuite) runTrackingTest(
 
 	// Create a managed application in the principal's cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appName,
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      appName,
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -182,10 +173,8 @@ func (suite *ResourceTrackingTestSuite) runTrackingTest(
 
 		// Wait for application to be deleted from managed-agent
 		agentApp := &argoapp.Application{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      app.Name,
-				Namespace: fixture.ManagedAgentAppNamespace(),
-			},
+			Name:      app.Name,
+			Namespace: fixture.ManagedAgentAppNamespace(),
 		}
 		if err := fixture.WaitForDeletion(suite.Ctx, suite.ManagedAgentClient, agentApp, "managed agent"); err != nil {
 			suite.T().Logf("Failed to wait for application deletion from managed-agent: %v", err)

@@ -89,7 +89,7 @@ func Test_Queue(t *testing.T) {
 		assert.True(t, ok)
 
 		const overshoot = 5
-		for i := 0; i < defaultMaxQueueSize+overshoot; i++ {
+		for i := range defaultMaxQueueSize + overshoot {
 			ev := event.New()
 			ev.SetID(strconv.Itoa(i))
 			bq.TypedRateLimitingInterface.Add(&ev)
@@ -98,7 +98,7 @@ func Test_Queue(t *testing.T) {
 
 		// Every further Add must evict before inserting, so the length never
 		// grows.
-		for i := 0; i < 100; i++ {
+		for i := range 100 {
 			ev := event.New()
 			ev.SetID("new-" + strconv.Itoa(i))
 			bq.Add(&ev)

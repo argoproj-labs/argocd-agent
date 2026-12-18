@@ -123,12 +123,10 @@ func TestResourceRequest_IsList(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "",
-				},
-				Name: "",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "",
+				Name:      "",
 			},
 			want: true,
 		},
@@ -137,12 +135,10 @@ func TestResourceRequest_IsList(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "test-deployment",
 			},
 			want: false,
 		},
@@ -168,12 +164,10 @@ func TestResourceRequest_IsResource(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "test-deployment",
 			},
 			want: true,
 		},
@@ -182,12 +176,10 @@ func TestResourceRequest_IsResource(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "",
+				Name:      "test-deployment",
 			},
 			want: false,
 		},
@@ -196,12 +188,10 @@ func TestResourceRequest_IsResource(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "",
 			},
 			want: false,
 		},
@@ -227,12 +217,10 @@ func TestResourceRequest_IsClusterScoped(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "test-deployment",
 			},
 			want: true,
 		},
@@ -241,12 +229,10 @@ func TestResourceRequest_IsClusterScoped(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "test-deployment",
 			},
 			want: false,
 		},
@@ -272,12 +258,10 @@ func TestResourceRequest_IsNamespaced(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "test-deployment",
 			},
 			want: true,
 		},
@@ -286,12 +270,10 @@ func TestResourceRequest_IsNamespaced(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "test-deployment",
 			},
 			want: false,
 		},
@@ -317,12 +299,10 @@ func TestResourceRequest_IsValid(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "test-deployment",
 			},
 			want: true,
 		},
@@ -331,12 +311,10 @@ func TestResourceRequest_IsValid(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "",
-				},
-				Name: "",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "",
+				Name:      "",
 			},
 			want: true,
 		},
@@ -345,12 +323,10 @@ func TestResourceRequest_IsValid(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "deployments",
-				},
-				Name: "",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "deployments",
+				Name:      "",
 			},
 			want: false,
 		},
@@ -359,12 +335,10 @@ func TestResourceRequest_IsValid(t *testing.T) {
 			r: &ResourceRequest{
 				UUID:      "test-uuid",
 				Namespace: "test-namespace",
-				GroupVersionResource: metav1.GroupVersionResource{
-					Group:    "apps",
-					Version:  "v1",
-					Resource: "",
-				},
-				Name: "test-deployment",
+				Group:     "apps",
+				Version:   "v1",
+				Resource:  "",
+				Name:      "test-deployment",
 			},
 			want: false,
 		},
@@ -542,11 +516,9 @@ func TestSentAt(t *testing.T) {
 func TestApplicationSetEventRoundtrip(t *testing.T) {
 	es := NewEventSource("test-source")
 	appSet := &v1alpha1.ApplicationSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-appset",
-			Namespace: "argocd",
-			UID:       ktypes.UID("test-uid-123"),
-		},
+		Name:      "my-appset",
+		Namespace: "argocd",
+		UID:       ktypes.UID("test-uid-123"),
 		Spec: v1alpha1.ApplicationSetSpec{
 			Generators: []v1alpha1.ApplicationSetGenerator{},
 		},
@@ -896,7 +868,7 @@ func TestEventErrors(t *testing.T) {
 }
 
 func TestEventSource_ProcessedEvent(t *testing.T) {
-	app := &v1alpha1.Application{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "ns", UID: "uid-1", ResourceVersion: "1"}}
+	app := &v1alpha1.Application{Name: "app", Namespace: "ns", UID: "uid-1", ResourceVersion: "1"}
 	original := NewEventSource("origin").ApplicationEvent(Create, app)
 	SetPrincipalUID(original, "principal-uid")
 	SetSentAt(original)
@@ -1000,7 +972,7 @@ func TestTarget(t *testing.T) {
 
 func TestFromWire(t *testing.T) {
 	t.Run("an event survives the trip over the wire", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "ns", UID: "uid-1", ResourceVersion: "2"}}
+		app := &v1alpha1.Application{Name: "app", Namespace: "ns", UID: "uid-1", ResourceVersion: "2"}
 		sent := NewEventSource("test-source").ApplicationEvent(SpecUpdate, app)
 
 		pev, err := format.ToProto(sent)
@@ -1036,7 +1008,7 @@ func TestFromWire(t *testing.T) {
 
 func TestEvent_accessors(t *testing.T) {
 	evs := NewEventSource("test-source")
-	app := &v1alpha1.Application{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "ns", UID: "uid-1", ResourceVersion: "1"}}
+	app := &v1alpha1.Application{Name: "app", Namespace: "ns", UID: "uid-1", ResourceVersion: "1"}
 	cev := evs.ApplicationEvent(Create, app)
 
 	ev := New(cev, targets.Application)

@@ -24,19 +24,16 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 )
 
 func Test_CompareSourceUIDForGPGKey(t *testing.T) {
 	oldCM := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-gpg-keys-cm",
-			Namespace: "argocd",
-			Annotations: map[string]string{
-				manager.SourceUIDAnnotation: "old_uid",
-			},
+		Name:      "argocd-gpg-keys-cm",
+		Namespace: "argocd",
+		Annotations: map[string]string{
+			manager.SourceUIDAnnotation: "old_uid",
 		},
 		Data: map[string]string{
 			"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
@@ -112,11 +109,9 @@ func Test_CompareSourceUIDForGPGKey(t *testing.T) {
 func Test_GPGKeyManagerCreate(t *testing.T) {
 	t.Run("Create a GPG key ConfigMap that already exists", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-				UID:       "test-uid",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
+			UID:       "test-uid",
 			Data: map[string]string{
 				"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 			},
@@ -138,11 +133,9 @@ func Test_GPGKeyManagerCreate(t *testing.T) {
 
 	t.Run("Create a new GPG key ConfigMap successfully", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-				UID:       "test-uid",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
+			UID:       "test-uid",
 			Data: map[string]string{
 				"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 			},
@@ -176,13 +169,11 @@ func Test_GPGKeyManagerCreate(t *testing.T) {
 
 	t.Run("Create GPG key ConfigMap clears ResourceVersion and Generation", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:            "argocd-gpg-keys-cm",
-				Namespace:       "argocd",
-				UID:             "test-uid",
-				ResourceVersion: "123",
-				Generation:      5,
-			},
+			Name:            "argocd-gpg-keys-cm",
+			Namespace:       "argocd",
+			UID:             "test-uid",
+			ResourceVersion: "123",
+			Generation:      5,
 			Data: map[string]string{
 				"my-key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n...",
 			},

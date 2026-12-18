@@ -33,7 +33,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/wI2L/jsondiff"
 	"k8s.io/apimachinery/pkg/api/errors"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ktypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 )
@@ -244,20 +243,16 @@ func (m *AppProjectManager) UpdateAppProject(ctx context.Context, incoming *v1al
 		preserveSourceUIDIfUnset(existing, incoming)
 
 		target := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: incoming.Annotations,
-				Labels:      incoming.Labels,
-				Finalizers:  incoming.Finalizers,
-			},
-			Spec: incoming.Spec,
+			Annotations: incoming.Annotations,
+			Labels:      incoming.Labels,
+			Finalizers:  incoming.Finalizers,
+			Spec:        incoming.Spec,
 		}
 		source := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: existing.Annotations,
-				Labels:      existing.Labels,
-			},
-			Spec:   existing.Spec,
-			Status: existing.Status,
+			Annotations: existing.Annotations,
+			Labels:      existing.Labels,
+			Spec:        existing.Spec,
+			Status:      existing.Status,
 		}
 		patch, err := jsondiff.Compare(source, target)
 		if err != nil {
@@ -364,14 +359,10 @@ func (m *AppProjectManager) RemoveFinalizers(ctx context.Context, incoming *v1al
 		var err error
 		var patch jsondiff.Patch
 		target := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Finalizers: nil,
-			},
+			Finalizers: nil,
 		}
 		source := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Finalizers: existing.Finalizers,
-			},
+			Finalizers: existing.Finalizers,
 		}
 		patch, err = jsondiff.Compare(source, target, jsondiff.SkipCompact())
 		return patch, err

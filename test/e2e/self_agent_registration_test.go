@@ -171,13 +171,11 @@ func (suite *SelfAgentRegistrationTestSuite) createOriginalSecret() {
 	}
 
 	newSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      suite.originalSecret.Name,
-			Namespace: suite.originalSecret.Namespace,
-			Labels:    suite.originalSecret.Labels,
-		},
-		Data: suite.originalSecret.Data,
-		Type: suite.originalSecret.Type,
+		Name:      suite.originalSecret.Name,
+		Namespace: suite.originalSecret.Namespace,
+		Labels:    suite.originalSecret.Labels,
+		Data:      suite.originalSecret.Data,
+		Type:      suite.originalSecret.Type,
 	}
 
 	err := suite.PrincipalClient.Create(suite.Ctx, newSecret, metav1.CreateOptions{})

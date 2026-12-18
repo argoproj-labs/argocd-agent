@@ -604,11 +604,9 @@ func (r *RequestHandler) handleDeletedResource(logCtx *logrus.Entry, reqUpdate *
 	switch reqUpdate.Kind {
 	case "Application":
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      reqUpdate.Name,
-				Namespace: reqUpdate.Namespace,
-				UID:       ktypes.UID(reqUpdate.UID),
-			},
+			Name:      reqUpdate.Name,
+			Namespace: reqUpdate.Namespace,
+			UID:       ktypes.UID(reqUpdate.UID),
 		}
 
 		ev := r.events.ApplicationEvent(event.Delete, app)
@@ -619,11 +617,9 @@ func (r *RequestHandler) handleDeletedResource(logCtx *logrus.Entry, reqUpdate *
 
 	case "AppProject":
 		appProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      reqUpdate.Name,
-				Namespace: reqUpdate.Namespace,
-				UID:       ktypes.UID(reqUpdate.UID),
-			},
+			Name:      reqUpdate.Name,
+			Namespace: reqUpdate.Namespace,
+			UID:       ktypes.UID(reqUpdate.UID),
 		}
 		ev := r.events.AppProjectEvent(event.Delete, appProject)
 		logCtx.Trace("Sending a request to delete the orphaned appProject")
@@ -632,11 +628,9 @@ func (r *RequestHandler) handleDeletedResource(logCtx *logrus.Entry, reqUpdate *
 
 	case "GPGKey":
 		cm := &corev1.ConfigMap{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      reqUpdate.Name,
-				Namespace: reqUpdate.Namespace,
-				UID:       ktypes.UID(reqUpdate.UID),
-			},
+			Name:      reqUpdate.Name,
+			Namespace: reqUpdate.Namespace,
+			UID:       ktypes.UID(reqUpdate.UID),
 		}
 		ev := r.events.GPGKeyEvent(event.Delete, cm)
 		logCtx.Trace("Sending a request to delete the orphaned GPG key ConfigMap")

@@ -35,10 +35,8 @@ func (suite *BasicTestSuite) Test_AgentManaged() {
 
 	// Create a managed application in the principal's cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "guestbook",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -118,12 +116,10 @@ func (suite *BasicTestSuite) Test_AgentAutonomous() {
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.AutonomousAgentNamespace,
-			Finalizers: []string{
-				"resources-finalizer.argocd.argoproj.io",
-			},
+		Name:      "guestbook",
+		Namespace: fixture.AutonomousAgentNamespace,
+		Finalizers: []string{
+			"resources-finalizer.argocd.argoproj.io",
 		},
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",

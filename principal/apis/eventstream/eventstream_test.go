@@ -103,11 +103,11 @@ func Test_Subscribe(t *testing.T) {
 		// })
 		qs.SendQ("default").Add(emitter.ApplicationEvent(
 			event.Create,
-			&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "foo", Namespace: "test"}},
+			&v1alpha1.Application{Name: "foo", Namespace: "test"},
 		))
 		qs.SendQ("default").Add(emitter.ApplicationEvent(
 			event.Create,
-			&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "bar", Namespace: "test"}},
+			&v1alpha1.Application{Name: "bar", Namespace: "test"},
 		))
 		err := s.Subscribe(st)
 		assert.Nil(t, err)
@@ -183,15 +183,15 @@ func Test_Subscribe(t *testing.T) {
 		emitter := event.NewEventSource("test")
 		qs.SendQ("default").Add(emitter.ApplicationEvent(
 			event.Create,
-			&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "foo", Namespace: "test"}},
+			&v1alpha1.Application{Name: "foo", Namespace: "test"},
 		))
 		qs.SendQ("default").Add(emitter.ApplicationEvent(
 			event.SpecUpdate,
-			&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "foo", Namespace: "test"}},
+			&v1alpha1.Application{Name: "foo", Namespace: "test"},
 		))
 		qs.SendQ("default").Add(emitter.ApplicationEvent(
 			event.Delete,
-			&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "foo", Namespace: "test"}},
+			&v1alpha1.Application{Name: "foo", Namespace: "test"},
 		))
 		err := s.Subscribe(st)
 		assert.Nil(t, err)
@@ -240,7 +240,7 @@ func TestSubscribe_SendErrorCancelsSubscribeCtx(t *testing.T) {
 	emitter := event.NewEventSource("test")
 	qs.SendQ("agent-y").Add(emitter.ApplicationEvent(
 		event.Create,
-		&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "app", Namespace: "ns"}},
+		&v1alpha1.Application{Name: "app", Namespace: "ns"},
 	))
 	close(sendGate)
 
@@ -284,13 +284,11 @@ func Test_observeSubscribeSendErrors(t *testing.T) {
 		const senders, sendsEach = 4, 20
 		var wg sync.WaitGroup
 		for range senders {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				for range sendsEach {
 					require.NoError(t, target.Send(&eventstreamapi.Event{}))
 				}
-			}()
+			})
 		}
 		wg.Wait()
 
@@ -759,7 +757,7 @@ func TestSubscribe_EventWriterTargetFollowsTheActiveClient(t *testing.T) {
 	emitter := event.NewEventSource("test")
 	qs.SendQ("agent-t").Add(emitter.ApplicationEvent(
 		event.Create,
-		&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "app", Namespace: "ns"}},
+		&v1alpha1.Application{Name: "app", Namespace: "ns"},
 	))
 
 	require.Eventually(t, func() bool {
@@ -795,7 +793,7 @@ func sendFuncFixture(t *testing.T, agentName, mode string) (*Server, *client, *m
 func newAppEvent(name string) *cloudevents.Event {
 	return event.NewEventSource("test").ApplicationEvent(
 		event.Create,
-		&v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: name, Namespace: "ns"}},
+		&v1alpha1.Application{Name: name, Namespace: "ns"},
 	)
 }
 

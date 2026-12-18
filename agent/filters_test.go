@@ -27,7 +27,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestDefaultAppFilterChain_SkipSyncLabel(t *testing.T) {
@@ -47,23 +46,19 @@ func TestDefaultAppFilterChain_SkipSyncLabel(t *testing.T) {
 		{
 			name: "Application without skip sync label should be admitted",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "argocd",
-					Labels:    map[string]string{},
-				},
+				Name:      "test-app",
+				Namespace: "argocd",
+				Labels:    map[string]string{},
 			},
 			expected: true,
 		},
 		{
 			name: "Application with skip sync label set to false should be admitted",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						config.SkipSyncLabel: "false",
-					},
+				Name:      "test-app",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					config.SkipSyncLabel: "false",
 				},
 			},
 			expected: true,
@@ -71,12 +66,10 @@ func TestDefaultAppFilterChain_SkipSyncLabel(t *testing.T) {
 		{
 			name: "Application with skip sync label set to empty string should be admitted",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						config.SkipSyncLabel: "",
-					},
+				Name:      "test-app",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					config.SkipSyncLabel: "",
 				},
 			},
 			expected: true,
@@ -84,12 +77,10 @@ func TestDefaultAppFilterChain_SkipSyncLabel(t *testing.T) {
 		{
 			name: "Application with skip sync label set to true should be rejected",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						config.SkipSyncLabel: "true",
-					},
+				Name:      "test-app",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					config.SkipSyncLabel: "true",
 				},
 			},
 			expected: false,
@@ -97,12 +88,10 @@ func TestDefaultAppFilterChain_SkipSyncLabel(t *testing.T) {
 		{
 			name: "Application with skip sync label set to TRUE (case sensitive) should be admitted",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						config.SkipSyncLabel: "TRUE",
-					},
+				Name:      "test-app",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					config.SkipSyncLabel: "TRUE",
 				},
 			},
 			expected: true,
@@ -110,15 +99,13 @@ func TestDefaultAppFilterChain_SkipSyncLabel(t *testing.T) {
 		{
 			name: "Application with skip sync label and other labels should be rejected when skip sync is true",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						config.SkipSyncLabel:           "true",
-						"app.kubernetes.io/name":       "test-app",
-						"app.kubernetes.io/instance":   "prod",
-						"app.kubernetes.io/managed-by": "argocd",
-					},
+				Name:      "test-app",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					config.SkipSyncLabel:           "true",
+					"app.kubernetes.io/name":       "test-app",
+					"app.kubernetes.io/instance":   "prod",
+					"app.kubernetes.io/managed-by": "argocd",
 				},
 			},
 			expected: false,
@@ -126,12 +113,10 @@ func TestDefaultAppFilterChain_SkipSyncLabel(t *testing.T) {
 		{
 			name: "Application in wrong namespace with skip sync label should be rejected (namespace filter takes precedence)",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "wrong-namespace",
-					Labels: map[string]string{
-						config.SkipSyncLabel: "false",
-					},
+				Name:      "test-app",
+				Namespace: "wrong-namespace",
+				Labels: map[string]string{
+					config.SkipSyncLabel: "false",
 				},
 			},
 			expected: false,
@@ -170,10 +155,8 @@ func TestDefaultAppFilterChain_NamespaceAndSkipSyncInteraction(t *testing.T) {
 		{
 			name: "App in allowed namespace without skip sync label should be admitted",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "apps",
-				},
+				Name:      "test-app",
+				Namespace: "apps",
 			},
 			expected: true,
 			reason:   "Namespace is allowed, no skip sync label",
@@ -181,12 +164,10 @@ func TestDefaultAppFilterChain_NamespaceAndSkipSyncInteraction(t *testing.T) {
 		{
 			name: "App in allowed namespace with skip sync=true should be rejected",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "staging",
-					Labels: map[string]string{
-						config.SkipSyncLabel: "true",
-					},
+				Name:      "test-app",
+				Namespace: "staging",
+				Labels: map[string]string{
+					config.SkipSyncLabel: "true",
 				},
 			},
 			expected: false,
@@ -195,12 +176,10 @@ func TestDefaultAppFilterChain_NamespaceAndSkipSyncInteraction(t *testing.T) {
 		{
 			name: "App in disallowed namespace with skip sync=false should be rejected",
 			app: &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-app",
-					Namespace: "production",
-					Labels: map[string]string{
-						config.SkipSyncLabel: "false",
-					},
+				Name:      "test-app",
+				Namespace: "production",
+				Labels: map[string]string{
+					config.SkipSyncLabel: "false",
 				},
 			},
 			expected: false,
@@ -226,22 +205,18 @@ func TestDefaultAppFilterChain_ProcessChange(t *testing.T) {
 	filterChain := agent.DefaultAppFilterChain()
 
 	oldApp := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-app",
-			Namespace: "argocd",
-			Labels: map[string]string{
-				config.SkipSyncLabel: "false",
-			},
+		Name:      "test-app",
+		Namespace: "argocd",
+		Labels: map[string]string{
+			config.SkipSyncLabel: "false",
 		},
 	}
 
 	newApp := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-app",
-			Namespace: "argocd",
-			Labels: map[string]string{
-				config.SkipSyncLabel: "true",
-			},
+		Name:      "test-app",
+		Namespace: "argocd",
+		Labels: map[string]string{
+			config.SkipSyncLabel: "true",
 		},
 	}
 
@@ -267,19 +242,15 @@ func TestDefaultAppFilterChain_IgnoreUnmanagedApps(t *testing.T) {
 	}
 
 	withSourceUID := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "managed-app",
-			Namespace: "argocd",
-			Annotations: map[string]string{
-				manager.SourceUIDAnnotation: "some-uid",
-			},
+		Name:      "managed-app",
+		Namespace: "argocd",
+		Annotations: map[string]string{
+			manager.SourceUIDAnnotation: "some-uid",
 		},
 	}
 	withoutSourceUID := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "unmanaged-app",
-			Namespace: "argocd",
-		},
+		Name:      "unmanaged-app",
+		Namespace: "argocd",
 	}
 
 	t.Run("flag disabled: apps without source-uid are admitted", func(t *testing.T) {

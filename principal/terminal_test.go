@@ -369,7 +369,7 @@ func TestTerminalSessionClose(t *testing.T) {
 		logCtx := logrus.NewEntry(logrus.New())
 		s := &Server{}
 
-		for i := 0; i < 200; i++ {
+		for range 200 {
 			// Buffer of 1, pre-filled, so the send cannot complete immediately
 			// and must race against the close.
 			session := &terminalstream.TerminalSession{

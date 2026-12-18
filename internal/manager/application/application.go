@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/errors"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/ptr"
 
@@ -341,22 +340,18 @@ func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1a
 		}
 
 		target := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: incoming.Annotations,
-				Labels:      incoming.Labels,
-				Finalizers:  incoming.Finalizers,
-			},
-			Spec:      incoming.Spec,
-			Operation: operationToUse(existing, incoming),
+			Annotations: incoming.Annotations,
+			Labels:      incoming.Labels,
+			Finalizers:  incoming.Finalizers,
+			Spec:        incoming.Spec,
+			Operation:   operationToUse(existing, incoming),
 		}
 		source := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: existing.Annotations,
-				Labels:      existing.Labels,
-				Finalizers:  existing.Finalizers,
-			},
-			Spec:      existing.Spec,
-			Operation: existing.Operation,
+			Annotations: existing.Annotations,
+			Labels:      existing.Labels,
+			Finalizers:  existing.Finalizers,
+			Spec:        existing.Spec,
+			Operation:   existing.Operation,
 		}
 		patch, err := jsondiff.Compare(source, target)
 		if err != nil {
@@ -525,28 +520,24 @@ func (m *ApplicationManager) UpdateAutonomousApp(ctx context.Context, namespace 
 		preservePrincipalAnnotations(existing, incoming)
 
 		target := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Labels:      incoming.Labels,
-				Annotations: incoming.Annotations,
-				Finalizers:  incoming.Finalizers,
-			},
-			Spec:      incoming.Spec,
-			Status:    incoming.Status,
-			Operation: incoming.Operation,
+			Labels:      incoming.Labels,
+			Annotations: incoming.Annotations,
+			Finalizers:  incoming.Finalizers,
+			Spec:        incoming.Spec,
+			Status:      incoming.Status,
+			Operation:   incoming.Operation,
 		}
 		if existing.DeletionTimestamp == nil && incoming.DeletionTimestamp != nil {
 			target.DeletionTimestamp = incoming.DeletionTimestamp
 			target.DeletionGracePeriodSeconds = incoming.DeletionGracePeriodSeconds
 		}
 		source := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				DeletionTimestamp:          existing.DeletionTimestamp,
-				DeletionGracePeriodSeconds: existing.DeletionGracePeriodSeconds,
-				Finalizers:                 existing.Finalizers,
-			},
-			Spec:      existing.Spec,
-			Status:    existing.Status,
-			Operation: existing.Operation,
+			DeletionTimestamp:          existing.DeletionTimestamp,
+			DeletionGracePeriodSeconds: existing.DeletionGracePeriodSeconds,
+			Finalizers:                 existing.Finalizers,
+			Spec:                       existing.Spec,
+			Status:                     existing.Status,
+			Operation:                  existing.Operation,
 		}
 		patch, err := jsondiff.Compare(source, target)
 		if err != nil {
@@ -673,16 +664,12 @@ func (m *ApplicationManager) UpdateOperation(ctx context.Context, incoming *v1al
 			}
 		}
 		target := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: incoming.Annotations,
-			},
-			Operation: operationToUse(existing, incoming),
+			Annotations: incoming.Annotations,
+			Operation:   operationToUse(existing, incoming),
 		}
 		source := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Annotations: annotations,
-			},
-			Operation: existing.Operation,
+			Annotations: annotations,
+			Operation:   existing.Operation,
 		}
 		patch, err := jsondiff.Compare(source, target, jsondiff.SkipCompact())
 		return patch, err
@@ -889,14 +876,10 @@ func (m *ApplicationManager) RemoveFinalizers(ctx context.Context, incoming *v1a
 		var err error
 		var patch jsondiff.Patch
 		target := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Finalizers: nil,
-			},
+			Finalizers: nil,
 		}
 		source := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Finalizers: existing.Finalizers,
-			},
+			Finalizers: existing.Finalizers,
 		}
 		patch, err = jsondiff.Compare(source, target, jsondiff.SkipCompact())
 		return patch, err

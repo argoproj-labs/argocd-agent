@@ -44,18 +44,14 @@ func (suite *SyncTestSuite) SetupTest() {
 
 	// Create the "guestbook" namespace on the managed agent cluster
 	namespace = corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "guestbook",
-		},
+		Name: "guestbook",
 	}
 	err = suite.ManagedAgentClient.Create(suite.Ctx, &namespace, metav1.CreateOptions{})
 	requires.NoError(err)
 
 	// Create the "guestbook" namespace on the autonomous agent cluster
 	namespace = corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "guestbook",
-		},
+		Name: "guestbook",
 	}
 	err = suite.AutonomousAgentClient.Create(suite.Ctx, &namespace, metav1.CreateOptions{})
 	requires.NoError(err)
@@ -66,10 +62,8 @@ func (suite *SyncTestSuite) Test_SyncManaged() {
 
 	// Create a managed application in the principal's cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "guestbook",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -173,12 +167,10 @@ func (suite *SyncTestSuite) Test_SyncAutonomous() {
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.AutonomousAgentNamespace,
-			Finalizers: []string{
-				"resources-finalizer.argocd.argoproj.io",
-			},
+		Name:      "guestbook",
+		Namespace: fixture.AutonomousAgentNamespace,
+		Finalizers: []string{
+			"resources-finalizer.argocd.argoproj.io",
 		},
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
@@ -294,10 +286,8 @@ func (suite *SyncTestSuite) Test_TerminateOperationManaged() {
 
 	// Create an application on the principal
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "guestbook",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -393,10 +383,8 @@ func (suite *SyncTestSuite) Test_TerminateOperationManaged() {
 
 	// Wait for the pre-sync job to be removed
 	hook := batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "before",
-			Namespace: "guestbook",
-		},
+		Name:      "before",
+		Namespace: "guestbook",
 	}
 	requires.Eventually(func() bool {
 		err := suite.ManagedAgentClient.Get(suite.Ctx, fixture.ToNamespacedName(&hook), &hook, metav1.GetOptions{})
@@ -421,10 +409,8 @@ func (suite *SyncTestSuite) Test_TerminateOperationAutonomous() {
 
 	// Create an application on the autonomous-agent's cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      "guestbook",
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -511,10 +497,8 @@ func (suite *SyncTestSuite) Test_TerminateOperationAutonomous() {
 
 	// Wait for the pre-sync job to be removed
 	hook := batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "before",
-			Namespace: "guestbook",
-		},
+		Name:      "before",
+		Namespace: "guestbook",
 	}
 	requires.Eventually(func() bool {
 		err := suite.AutonomousAgentClient.Get(suite.Ctx, fixture.ToNamespacedName(&hook), &hook, metav1.GetOptions{})
