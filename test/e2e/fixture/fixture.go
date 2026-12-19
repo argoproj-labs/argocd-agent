@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	kuberepository "github.com/argoproj-labs/argocd-agent/internal/backend/kubernetes/repository"
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj/argo-cd/v3/common"
@@ -622,8 +623,8 @@ func CleanUp(ctx context.Context, principalClient KubeClient, managedAgentClient
 		}
 	}
 
-	// Delete all repository and repo-creds secrets from all clusters
-	for _, secretType := range []string{common.LabelValueSecretTypeRepository, common.LabelValueSecretTypeRepoCreds} {
+	// Delete all synchronized repository secrets from all clusters
+	for _, secretType := range kuberepository.SyncedSecretTypes {
 		repoListOpts := metav1.ListOptions{
 			LabelSelector: labels.SelectorFromSet(map[string]string{
 				common.LabelKeySecretType: secretType,

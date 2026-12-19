@@ -1161,7 +1161,7 @@ func (s *Server) sendCurrentStateToAgent(agentParam types.Agent) error {
 	}
 
 	// Send all the Repositories and Credentials to the agent
-	for _, secretType := range []string{common.LabelValueSecretTypeRepository, common.LabelValueSecretTypeRepoCreds} {
+	for _, secretType := range kuberepository.SyncedSecretTypes {
 		repositories, err := s.repoManager.List(s.ctx, backend.RepositorySelector{
 			Namespace: s.namespace,
 			Labels: map[string]string{
@@ -1543,7 +1543,7 @@ func (s *Server) populateSourceCache(ctx context.Context) error {
 	}
 
 	log().Infof("Recreating repository spec cache from existing resources on cluster")
-	for _, secretType := range []string{common.LabelValueSecretTypeRepository, common.LabelValueSecretTypeRepoCreds} {
+	for _, secretType := range kuberepository.SyncedSecretTypes {
 		repoList, err := s.repoManager.List(ctx, backend.RepositorySelector{
 			Namespace: s.namespace,
 			Labels: map[string]string{
