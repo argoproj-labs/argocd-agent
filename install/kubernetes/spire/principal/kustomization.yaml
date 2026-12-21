@@ -10,9 +10,9 @@ patches:
     metadata:
       name: argocd-agent-params
     data:
-      # Accept remote connections and derive authentication from the SPIRE method.
       principal.listen.host: ""
-      principal.auth: ""
+      # Deny agent authentication until the parent overlay sets an identity policy.
+      principal.auth: "spiffe-jwt:^$"
       principal.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
       principal.spire.auth-method: "jwt"
       principal.self-registration.enabled: "true"

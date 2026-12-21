@@ -428,24 +428,38 @@ Enable self-registration by setting these environment variables (or CLI flags) o
 
 ### Step 4: Configure the principal
 
-For Kustomize, use `install/kubernetes/spire/principal` on the control plane. This overlay listens on all interfaces and enables self-registration with the shared client certificate from Step 2. It clears `principal.auth` so the principal selects authentication from `principal.spire.auth-method`.
+The principal serves a SPIRE X.509-SVID and skips loading the static principal TLS certificate and root CA. In JWT mode it validates agent JWT-SVIDs. In mTLS mode it requires and verifies agent X.509-SVIDs.
 
-If your trust domains include other workloads, restrict `principal.auth` to your agents before applying the overlay. For example, to accept only the agent in Step 6, use `spiffe-jwt:^spiffe://example[.]org/(cluster-01)$` for JWT or `mtls:uri:^spiffe://example[.]org/(cluster-01)$` for mTLS.
+#### Kustomize principal overlay
+
+Use `install/kubernetes/spire/principal` on the control plane. The overlay mounts the Workload API socket, listens on all interfaces, and enables self-registration with the shared client certificate from Step 2. Its default `principal.auth` denies all agents. Override it in your overlay before applying the manifests.
+
+For example, create `control-plane/kustomization.yaml` at the repository root. This patch allows the agent registered as `spiffe://example.org/cluster-01` in Step 6. Use your agents' trust domains and workload paths. The first capture group sets the agent name.
 
 ```yaml
-# ConfigMap (argocd-agent-params)
-principal.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
-principal.spire.auth-method: "jwt"   # or "mtls"
+resources:
+- ../install/kubernetes/spire/principal
+patches:
+- patch: |-
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: argocd-agent-params
+    data:
+      principal.spire.auth-method: "jwt"
+      principal.auth: "spiffe-jwt:^spiffe://example[.]org/(cluster-01)$"
 ```
 
-When SPIRE is enabled, the principal automatically:
+For mTLS, use these entries under `data` in the same patch.
 
-- Uses SPIRE X.509-SVIDs for its server TLS certificate (replaces `argocd-agent-principal-tls`)
-- Skips loading the static principal TLS secret and root CA
-- With `jwt`: validates agent JWT-SVIDs, defaults `--auth` to `spiffe-jwt:spiffe://[^/]+/(.+)`
-- With `mtls`: requires client X.509-SVIDs verified against SPIRE trust bundle, defaults `--auth` to `mtls:uri:spiffe://[^/]+/(.+)`
+```yaml
+principal.spire.auth-method: "mtls"
+principal.auth: "mtls:uri:^spiffe://example[.]org/(cluster-01)$"
+```
 
-**Helm values:**
+#### Helm principal values
+
+When the principal starts with an empty `--auth` setting, it uses `spiffe-jwt:spiffe://[^/]+/(.+)` in JWT mode and `mtls:uri:spiffe://[^/]+/(.+)` in mTLS mode.
 
 ```yaml
 principal:
@@ -488,7 +502,7 @@ To allow multiple principal SPIFFE IDs, separate them with commas. Changing `spi
 
 #### Kustomize
 
-On the workload cluster, use `install/kubernetes/spire/agent` as a resource in your overlay. It clears `agent.creds` so the agent uses SPIRE. Both overlays default to `jwt`. For mTLS, set `principal.spire.auth-method` and `agent.spire.auth-method` to `mtls` in their respective ConfigMaps.
+On the workload cluster, use `install/kubernetes/spire/agent` as a resource in your overlay. It clears `agent.creds` so the agent uses SPIRE. The agent overlay defaults to `jwt`. If you configured mTLS in the principal overlay, also set `agent.spire.auth-method` to `mtls` in the agent ConfigMap.
 
 Both overlays mount `/run/spire/agent-sockets` read-only from the local node. If you use the SPIFFE CSI driver, replace `hostPath` on the `spire-agent-socket` volume with `csi: {driver: csi.spiffe.io, readOnly: true}` in each Deployment.
 
@@ -546,7 +560,7 @@ spire-server entry create \
   -selector k8s:sa:<agent-service-account>
 ```
 
-The principal's default regex `spiffe://[^/]+/(.+)` extracts `cluster-01` from `spiffe://example.org/cluster-01`. With this regex, use a single path segment that is a valid Kubernetes namespace name. Create the corresponding namespace on the principal's cluster and include it in `principal.allowed-namespaces`.
+The `principal.auth` examples extract the agent name `cluster-01` from `spiffe://example.org/cluster-01`. For namespace-based routing, create a matching namespace on the principal's cluster and include it in `principal.allowed-namespaces`.
 
 !!! note "Federated entries (JWT mode with separate trust domains)"
     If hub and spoke have different trust domains, add `-federatesWith spiffe://<other-trust-domain>` to each entry so the SVID includes the federated trust bundle.
@@ -576,7 +590,7 @@ Using SPIRE for TLS credentials (socket: unix:///run/spire/agent-sockets/spire-a
 Connected to SPIRE Agent, X.509 and JWT sources ready
 Using SPIRE for server TLS credentials
 SPIRE mTLS: requiring client certificates verified against SPIRE trust bundle
-Using mTLS authentication (source: uri, pattern: spiffe://[^/]+/(.+))
+Using mTLS authentication (source: uri, pattern: ^spiffe://example[.]org/(cluster-01)$)
 Now listening on [::]:8443
 ```
 

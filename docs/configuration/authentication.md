@@ -237,7 +237,7 @@ argocd-agent agent --creds="header:"
 
 In both SPIRE modes, the agent verifies the principal's X.509-SVID against its trust bundle and requires an exact match with `--spire-principal-id`. Set this flag to the full SPIFFE ID registered for your principal. The `--spire-auth-method` flag controls how the agent authenticates itself to the principal.
 
-For Kustomize, use the [SPIRE overlays](tls-certificates.md#kustomize) to mount the Workload API socket and connect the ConfigMap settings below to the principal and agent Deployments.
+For Kustomize, use the [principal overlay](tls-certificates.md#kustomize-principal-overlay) and [agent overlay](tls-certificates.md#kustomize) to mount the Workload API socket. Set `principal.auth` in your principal overlay to allow the enrolled agent identities.
 
 ### JWT mode (`--spire-auth-method jwt`)
 
@@ -251,7 +251,7 @@ Leave `principal.tls.client-cert.require` unset or `false`. Standard SPIRE JWT a
 # ConfigMap (argocd-agent-params)
 principal.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
 principal.spire.auth-method: "jwt"
-# Auth defaults to spiffe-jwt:spiffe://[^/]+/(.+)
+principal.auth: "spiffe-jwt:^spiffe://example[.]org/(cluster-01)$"
 ```
 
 **Agent Configuration:**
@@ -274,7 +274,7 @@ Agent presents its X.509-SVID as a TLS client certificate. Principal verifies th
 # ConfigMap (argocd-agent-params)
 principal.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
 principal.spire.auth-method: "mtls"
-# Auth defaults to mtls:uri:spiffe://[^/]+/(.+)
+principal.auth: "mtls:uri:^spiffe://example[.]org/(cluster-01)$"
 ```
 
 **Agent Configuration:**
