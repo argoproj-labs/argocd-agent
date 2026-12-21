@@ -1,0 +1,51 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../principal
+
+patches:
+- patch: |-
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: argocd-agent-params
+    data:
+      principal.listen.host: ""
+      # Deny agent authentication until the parent overlay sets an identity policy.
+      principal.auth: "spiffe-jwt:^$"
+      principal.spire.socket-path: "unix:///run/spire/agent-sockets/spire-agent.sock"
+      principal.spire.auth-method: "jwt"
+      principal.self-registration.enabled: "true"
+      principal.self-registration.client-cert-secret: "argocd-agent-shared-client-tls"
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: argocd-agent-principal
+    spec:
+      template:
+        spec:
+          containers:
+          - name: argocd-agent-principal
+            env:
+            - name: ARGOCD_PRINCIPAL_SPIRE_AGENT_SOCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: argocd-agent-params
+                  key: principal.spire.socket-path
+                  optional: true
+            - name: ARGOCD_PRINCIPAL_SPIRE_AUTH_METHOD
+              valueFrom:
+                configMapKeyRef:
+                  name: argocd-agent-params
+                  key: principal.spire.auth-method
+                  optional: true
+            volumeMounts:
+            - name: spire-agent-socket
+              mountPath: /run/spire/agent-sockets
+              readOnly: true
+          volumes:
+          - name: spire-agent-socket
+            hostPath:
+              path: /run/spire/agent-sockets
+              type: Directory

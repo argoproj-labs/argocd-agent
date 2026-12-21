@@ -117,6 +117,12 @@ spec:
                 name: argocd-agent-params
                 key: agent.creds
                 optional: true
+          - name: ARGOCD_AGENT_SPIRE_PRINCIPAL_ID
+            valueFrom:
+              configMapKeyRef:
+                name: argocd-agent-params
+                key: agent.spire.principal-id
+                optional: true
           - name: ARGOCD_AGENT_METRICS_PORT
             valueFrom:
               configMapKeyRef:
