@@ -399,6 +399,7 @@ serviceMonitor:
 ## @section Extra configuration
 # -- Arbitrary extra keys/values merged into the params ConfigMap.
 # Use this to set parameters not exposed by the chart without forking.
+# A key that the chart also sets is rendered once, with the value given here.
 configMapData: {}
 
 ## @section NetworkPolicy
