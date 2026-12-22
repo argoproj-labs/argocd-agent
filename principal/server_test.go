@@ -264,12 +264,20 @@ func Test_ServerTLSCurvePreferences(t *testing.T) {
 
 	t.Run("still enforced after the certificate is reloaded", func(t *testing.T) {
 		s, certPath := newServer(t, true)
+
+		// Connect before the reload, so that the handshakes after it reuse a
+		// TLS config that was created with the previous certificate.
+		state, clientErr, serverErr := handshake(t, s, certPath, nil)
+		require.NoError(t, clientErr)
+		require.NoError(t, serverErr)
+		assert.Equal(t, templ.SerialNumber, state.PeerCertificates[0].SerialNumber)
+
 		renewed := templ
 		renewed.SerialNumber = big.NewInt(2)
 		fakecerts.WriteSelfSignedCert(t, "rsa", certPath, renewed)
 		require.NoError(t, s.tlsSource.Reload(context.Background()))
 
-		state, clientErr, serverErr := handshake(t, s, certPath, nil)
+		state, clientErr, serverErr = handshake(t, s, certPath, nil)
 		require.NoError(t, clientErr)
 		require.NoError(t, serverErr)
 		assert.Equal(t, renewed.SerialNumber, state.PeerCertificates[0].SerialNumber)
