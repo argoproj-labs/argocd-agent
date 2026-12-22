@@ -1354,11 +1354,12 @@ func (s *Server) loadTLSConfig() (*tls.Config, error) {
 			cert, caPool := s.tlsSource.Load()
 
 			tlsConfig := &tls.Config{
-				Certificates: []tls.Certificate{cert},
-				MinVersion:   s.options.tlsMinVersion,
-				MaxVersion:   s.options.tlsMaxVersion,
-				CipherSuites: s.options.tlsCiphers,
-				NextProtos:   []string{"h2"},
+				Certificates:     []tls.Certificate{cert},
+				MinVersion:       s.options.tlsMinVersion,
+				MaxVersion:       s.options.tlsMaxVersion,
+				CipherSuites:     s.options.tlsCiphers,
+				CurvePreferences: s.options.tlsCurvePreferences,
+				NextProtos:       []string{"h2"},
 			}
 
 			if s.options.requireClientCerts {
