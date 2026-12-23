@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/test/e2e/fixture"
 	argoapp "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/require"
@@ -350,7 +351,7 @@ func (suite *CacheTestSuite) Test_RevertAppProjectUpdatesAutonomousMode() {
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, appProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
-	autonomousProjName := "agent-autonomous-" + appProject.Name
+	autonomousProjName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
 	principalKey := types.NamespacedName{Name: autonomousProjName, Namespace: fixture.PrincipalNamespace}
 
 	requires.Eventually(func() bool {
