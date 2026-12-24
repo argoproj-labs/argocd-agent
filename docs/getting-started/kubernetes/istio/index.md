@@ -268,13 +268,14 @@ argocd-agentctl jwt create-key \
 ### Update Principal configuration
 
 !!! info "Why not bind the principal to `127.0.0.1`?"
-    The argocd-agent documentation recommends localhost binding for header-based auth, but this is incompatible with Istio. Istio's init container sets up iptables rules that redirect all inbound traffic through the sidecar. The sidecar then forwards to the application using the pod IP, not `127.0.0.1`. Binding to localhost makes the principal unreachable. With Istio, `STRICT` mTLS provides equivalent protection: iptables ensures no external traffic can bypass the sidecar, and the sidecar always overwrites the `x-forwarded-client-cert` header with the verified identity from the mTLS handshake. An attacker cannot forge this header without compromising the pod itself.
+    With header-based authentication the principal needs an explicit listen host, and localhost does not work with Istio. Istio's init container sets up iptables rules that redirect all inbound traffic through the sidecar. The sidecar then forwards to the application using the pod IP, not `127.0.0.1`. Binding to localhost makes the principal unreachable. With Istio, `STRICT` mTLS provides equivalent protection: iptables ensures no external traffic can bypass the sidecar (as long as the principal's port is not excluded from interception, for example with the `traffic.sidecar.istio.io/excludeInboundPorts` annotation), and the sidecar appends the verified identity from the mTLS handshake to the `x-forwarded-client-cert` header (Istio's default `APPEND_FORWARD`). The regex below is greedy, so it reads the last `URI=spiffe://` entry, the one the sidecar added. A value sent by the client ends up earlier in the header and is ignored. This depends on the sidecar appending its entry; do not change the mesh's `forwardClientCertDetails` to `FORWARD_ONLY`.
 
 ```bash
 kubectl patch configmap argocd-agent-params \
   -n $NAMESPACE_NAME \
   --context kind-$PRINCIPAL_CLUSTER_NAME \
   --patch "{\"data\":{
+    \"principal.listen.host\":\"0.0.0.0\",
     \"principal.tls.insecure-plaintext\":\"true\",
     \"principal.auth\":\"header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)\",
     \"principal.allowed-namespaces\":\"$AGENT_APP_NAME\"

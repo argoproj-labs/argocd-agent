@@ -16,6 +16,8 @@ Complete reference for all principal component configuration parameters.
 
 Name of the host to listen on. Empty string means all interfaces.
 
+With header-based authentication (`--auth=header:...`) this must be set explicitly, otherwise the principal refuses to start. See [Service Mesh](../service-mesh.md).
+
 ### Listen Port
 
 | | |
