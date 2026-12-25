@@ -40,6 +40,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/sirupsen/logrus"
+	"github.com/spiffe/go-spiffe/v2/spiffeid"
 	"github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	grpchttp1client "golang.stackrox.io/grpc-http1/client"
@@ -215,16 +216,20 @@ func WithTLSClientCertFromSecret(kube kubernetes.Interface, namespace, name stri
 	}
 }
 
-// WithSPIRE configures the Remote to use SPIRE for TLS and authentication.
+// WithSPIRE configures the Remote to use SPIRE for TLS and accepts the listed principal SPIFFE IDs.
 // When useMTLS is true, the agent presents its X.509-SVID as a client certificate
 // for mTLS authentication. When false, only server verification is configured
 // and JWT-SVIDs are used for authentication instead.
-func WithSPIRE(source *spire.Source, useMTLS bool) RemoteOption {
+func WithSPIRE(source *spire.Source, useMTLS bool, principalIDs ...spiffeid.ID) RemoteOption {
 	return func(r *Remote) error {
+		if len(principalIDs) == 0 {
+			return fmt.Errorf("at least one principal SPIFFE ID is required")
+		}
 		r.spireSource = source
-		spiffeTLS := tlsconfig.TLSClientConfig(source.X509Source(), tlsconfig.AuthorizeAny())
+		spiffeTLS := tlsconfig.TLSClientConfig(source.X509Source(), tlsconfig.AuthorizeOneOf(principalIDs...))
 		r.tlsConfig.InsecureSkipVerify = spiffeTLS.InsecureSkipVerify
 		r.tlsConfig.VerifyPeerCertificate = spiffeTLS.VerifyPeerCertificate
+		r.tlsConfig.VerifyConnection = spiffeTLS.VerifyConnection
 		if useMTLS {
 			r.tlsConfig.GetClientCertificate = tlsconfig.GetClientCertificate(source.X509Source())
 		}

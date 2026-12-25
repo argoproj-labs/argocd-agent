@@ -145,6 +145,22 @@ Credentials to use when connecting to server.
 
 ## TLS Configuration
 
+### Principal SPIFFE ID
+
+| | |
+|---|---|
+| **CLI Flag** | `--spire-principal-id` |
+| **Environment Variable** | `ARGOCD_AGENT_SPIRE_PRINCIPAL_ID` |
+| **ConfigMap Entry** | `agent.spire.principal-id` |
+| **Type** | String slice (comma-separated) |
+| **Required** | When `--spire-agent-socket` is set |
+
+Full SPIFFE IDs that the agent accepts in the principal's X.509-SVID during the TLS handshake. Use multiple comma-separated entries when more than one principal identity is valid (for example HA replicas).
+
+**Example:** `spiffe://example.org/argocd/principal,spiffe://federated.example/argocd/principal`
+
+The Kustomize agent base reads this key from `argocd-agent-params`. See the [SPIRE overlay example](../tls-certificates.md#kustomize) for socket configuration and automatic rollouts when the allowlist changes.
+
 ### Insecure TLS
 
 | | |
