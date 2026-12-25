@@ -473,14 +473,14 @@ func parseLogLine(t *testing.T, buf *bytes.Buffer) map[string]any {
 
 func newConfigMap(name, namespace string) *corev1.ConfigMap {
 	return &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Name: name, Namespace: namespace,
 	}
 }
 
 func newSecret(name, namespace string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
-		Data:       map[string][]byte{"password": []byte("s3cret")},
+		Name: name, Namespace: namespace,
+		Data: map[string][]byte{"password": []byte("s3cret")},
 	}
 }
 
@@ -511,12 +511,10 @@ func TestMarshalResource(t *testing.T) {
 
 	t.Run("managedFields is dropped", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-cm",
-				Namespace: "default",
-				ManagedFields: []metav1.ManagedFieldsEntry{
-					{Manager: "kubectl", Operation: metav1.ManagedFieldsOperationUpdate},
-				},
+			Name:      "test-cm",
+			Namespace: "default",
+			ManagedFields: []metav1.ManagedFieldsEntry{
+				{Manager: "kubectl", Operation: metav1.ManagedFieldsOperationUpdate},
 			},
 		}
 		result := marshalResource(cm)
@@ -536,11 +534,9 @@ func TestMarshalResource(t *testing.T) {
 func TestDropMetadataManagedFields(t *testing.T) {
 	t.Run("strips managedFields from object", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "test",
-				ManagedFields: []metav1.ManagedFieldsEntry{
-					{Manager: "controller"},
-				},
+			Name: "test",
+			ManagedFields: []metav1.ManagedFieldsEntry{
+				{Manager: "controller"},
 			},
 		}
 		dropped := dropMetadataManagedFields(cm)

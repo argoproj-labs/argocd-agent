@@ -540,19 +540,13 @@ func Test_rewriteResourcesTreeNamespace(t *testing.T) {
 		tree := &v1alpha1.ApplicationTree{
 			Nodes: []v1alpha1.ResourceNode{
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "child-app",
-					},
+					Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "child-app",
 				},
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "argoproj.io", Kind: "ApplicationSet", Namespace: "argocd", Name: "generator",
-					},
+					Group: "argoproj.io", Kind: "ApplicationSet", Namespace: "argocd", Name: "generator",
 				},
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "apps", Kind: "Deployment", Namespace: "default", Name: "some-deployment",
-					},
+					Group: "apps", Kind: "Deployment", Namespace: "default", Name: "some-deployment",
 				},
 			},
 		}
@@ -585,9 +579,7 @@ func Test_rewriteResourcesTreeNamespace(t *testing.T) {
 		tree := &v1alpha1.ApplicationTree{
 			Nodes: []v1alpha1.ResourceNode{
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "child-app",
-					},
+					Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "child-app",
 				},
 			},
 		}
@@ -606,14 +598,10 @@ func Test_rewriteResourcesTreeNamespace(t *testing.T) {
 		tree := &v1alpha1.ApplicationTree{
 			Nodes: []v1alpha1.ResourceNode{
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "argoproj.io", Kind: "ApplicationSet", Namespace: "argocd", Name: "generator", UID: "appset-uid",
-					},
+					Group: "argoproj.io", Kind: "ApplicationSet", Namespace: "argocd", Name: "generator", UID: "appset-uid",
 				},
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "generated-app",
-					},
+					Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "generated-app",
 					ParentRefs: []v1alpha1.ResourceRef{
 						{Group: "argoproj.io", Kind: "ApplicationSet", Namespace: "argocd", Name: "generator", UID: "appset-uid"},
 					},
@@ -635,14 +623,10 @@ func Test_rewriteResourcesTreeNamespace(t *testing.T) {
 		tree := &v1alpha1.ApplicationTree{
 			OrphanedNodes: []v1alpha1.ResourceNode{
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "orphaned-app",
-					},
+					Group: "argoproj.io", Kind: "Application", Namespace: "argocd", Name: "orphaned-app",
 				},
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "apps", Kind: "Deployment", Namespace: "default", Name: "orphaned-deployment",
-					},
+					Group: "apps", Kind: "Deployment", Namespace: "default", Name: "orphaned-deployment",
 				},
 			},
 		}
@@ -662,9 +646,7 @@ func Test_rewriteResourcesTreeNamespace(t *testing.T) {
 		tree := &v1alpha1.ApplicationTree{
 			Nodes: []v1alpha1.ResourceNode{
 				{
-					ResourceRef: v1alpha1.ResourceRef{
-						Group: "apps", Kind: "Deployment", Namespace: "default", Name: "some-deployment",
-					},
+					Group: "apps", Kind: "Deployment", Namespace: "default", Name: "some-deployment",
 				},
 			},
 		}

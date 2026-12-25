@@ -159,10 +159,8 @@ func (suite *ResyncTestSuite) Test_ResyncDeletionOnAgentStartupManaged() {
 	}, 30*time.Second, 1*time.Second)
 
 	err = suite.ManagedAgentClient.Delete(suite.Ctx, &argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      app.Name,
-			Namespace: fixture.ManagedAgentAppNamespace(),
-		},
+		Name:      app.Name,
+		Namespace: fixture.ManagedAgentAppNamespace(),
 	}, metav1.DeleteOptions{})
 	requires.NoError(err)
 
@@ -834,10 +832,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleUpd
 
 	// Create an autonomous AppProject WITHOUT roles
 	autonomousAppProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -997,10 +993,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleCre
 
 	// Create an AppProject with roles on the autonomous-agent's cluster while principal is offline
 	agentAppProject := &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample-with-roles",
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      "sample-with-roles",
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -1521,12 +1515,10 @@ func (suite *ResyncTestSuite) createAutonomousApp() *argoapp.Application {
 	requires := suite.Require()
 	// Create an autonomous application on the autonomous-agent's cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.AutonomousAgentNamespace,
-			Finalizers: []string{
-				"resources-finalizer.argocd.argoproj.io",
-			},
+		Name:      "guestbook",
+		Namespace: fixture.AutonomousAgentNamespace,
+		Finalizers: []string{
+			"resources-finalizer.argocd.argoproj.io",
 		},
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
@@ -1579,10 +1571,8 @@ func (suite *ResyncTestSuite) createManagedApp() *argoapp.Application {
 	requires := suite.Require()
 	// Create a managed application on the control-plane cluster
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "guestbook",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -1706,10 +1696,8 @@ func managedClusterRepoKey(principalRepo *corev1.Secret) types.NamespacedName {
 
 func sampleAppProject(namespace string) *argoapp.AppProject {
 	return &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: namespace,
-		},
+		Name:      "sample",
+		Namespace: namespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -1724,12 +1712,10 @@ func sampleAppProject(namespace string) *argoapp.AppProject {
 
 func sampleRepository() *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-			Labels: map[string]string{
-				common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-			},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
+		Labels: map[string]string{
+			common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 		},
 		Data: map[string][]byte{
 			"project": []byte("sample"),
@@ -1752,10 +1738,8 @@ func (suite *ResyncTestSuite) assertAppProjectSurvivesPrincipalRestart(projectNa
 	requires := suite.Require()
 
 	agentAppProject := &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      projectName,
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      projectName,
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{

@@ -34,10 +34,8 @@ func (suite *TerminalStreamingTestSuite) validateTerminalStreaming() {
 	requires := suite.Require()
 
 	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      "guestbook",
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{

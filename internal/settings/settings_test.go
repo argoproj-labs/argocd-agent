@@ -15,7 +15,6 @@
 package settings
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -292,13 +291,12 @@ func TestManager_StartWatcher(t *testing.T) {
 	b.LogLevels = []string{"warning"}
 	m := NewManager(PrincipalKeyPrefix, b, newTestSubLoggers())
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	// The ConfigMap exists before the watcher starts, as it does on a restart:
 	// the informer's initial list must be applied just like a later change.
 	cm := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{Name: DefaultConfigMapName, Namespace: namespace},
+		Name: DefaultConfigMapName, Namespace: namespace,
 		Data: map[string]string{
 			pKey(KeyLogLevel):     "debug",
 			pKey(KeyPprofEnabled): "true",

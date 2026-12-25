@@ -101,11 +101,9 @@ The secret will be created in the principal's namespace on the principal's conte
 
 			// Create the secret
 			secret := &corev1.Secret{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      config.SecretNameJWT,
-					Namespace: principalCfg.Namespace,
-				},
-				Type: corev1.SecretTypeOpaque,
+				Name:      config.SecretNameJWT,
+				Namespace: principalCfg.Namespace,
+				Type:      corev1.SecretTypeOpaque,
 				Data: map[string][]byte{
 					"jwt.key": keyPEM,
 				},

@@ -33,12 +33,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 	t.Run("Find manager by label", func(t *testing.T) {
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "pod1",
+			Namespace: "default",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		kubeclient := kube.NewDynamicFakeClient(pod1)
@@ -52,12 +50,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 	t.Run("Find manager by annotation", func(t *testing.T) {
 		annotationTrackingReader := newTestTrackingReader(v1alpha1.TrackingMethodAnnotation)
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				Annotations: map[string]string{
-					"argocd.argoproj.io/tracking-id": "some-app",
-				},
+			Name:      "pod1",
+			Namespace: "default",
+			Annotations: map[string]string{
+				"argocd.argoproj.io/tracking-id": "some-app",
 			},
 		}
 		kubeclient := kube.NewDynamicFakeClient(pod1)
@@ -71,12 +67,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 	t.Run("Find manager by custom label key", func(t *testing.T) {
 		customLabelTrackingReader := newTestTrackingReaderWithLabelKey(v1alpha1.TrackingMethodLabel, "argocd.argoproj.io/instance")
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				Labels: map[string]string{
-					"argocd.argoproj.io/instance": "some-app",
-				},
+			Name:      "pod1",
+			Namespace: "default",
+			Labels: map[string]string{
+				"argocd.argoproj.io/instance": "some-app",
 			},
 		}
 		kubeclient := kube.NewDynamicFakeClient(pod1)
@@ -89,37 +83,31 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 	})
 	t.Run("Find manager by owner reference recursively", func(t *testing.T) {
 		depl := &appsv1.Deployment{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "depl1",
-				Namespace: "default",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "depl1",
+			Namespace: "default",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		rs1 := &appsv1.ReplicaSet{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "rs1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "apps/v1",
-						Kind:       "Deployment",
-						Name:       "depl1",
-					},
+			Name:      "rs1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "Deployment",
+					Name:       "depl1",
 				},
 			},
 		}
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "apps/v1",
-						Kind:       "ReplicaSet",
-						Name:       "rs1",
-					},
+			Name:      "pod1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       "rs1",
 				},
 			},
 		}
@@ -133,37 +121,31 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 	})
 	t.Run("Cluster-scoped owner reference", func(t *testing.T) {
 		ns := &corev1.Namespace{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "ns1",
-				Namespace: "",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "ns1",
+			Namespace: "",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		rs1 := &appsv1.ReplicaSet{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "rs1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "v1",
-						Kind:       "Namespace",
-						Name:       "ns1",
-					},
+			Name:      "rs1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "v1",
+					Kind:       "Namespace",
+					Name:       "ns1",
 				},
 			},
 		}
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "apps/v1",
-						Kind:       "ReplicaSet",
-						Name:       "rs1",
-					},
+			Name:      "pod1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       "rs1",
 				},
 			},
 		}
@@ -178,37 +160,31 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 	t.Run("Invalid owner reference", func(t *testing.T) {
 		depl := &appsv1.Deployment{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "depl1",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "depl1",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		rs1 := &appsv1.ReplicaSet{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "rs1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "apps/v1",
-						Kind:       "Deployment",
-						Name:       "depl1",
-					},
+			Name:      "rs1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "Deployment",
+					Name:       "depl1",
 				},
 			},
 		}
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "apps/v1",
-						Kind:       "ReplicaSet",
-						Name:       "rs1",
-					},
+			Name:      "pod1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       "rs1",
 				},
 			},
 		}
@@ -222,10 +198,8 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 	})
 	t.Run("Not managed", func(t *testing.T) {
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-			},
+			Name:      "pod1",
+			Namespace: "default",
 		}
 		kubeclient := kube.NewDynamicFakeClient(pod1)
 
@@ -238,16 +212,14 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 	t.Run("Owner reference not found", func(t *testing.T) {
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "v1",
-						Kind:       "Pod",
-						Name:       "pod2",
-						UID:        "1234",
-					},
+			Name:      "pod1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "v1",
+					Kind:       "Pod",
+					Name:       "pod2",
+					UID:        "1234",
 				},
 			},
 		}
@@ -260,40 +232,34 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 	t.Run("Recursion limit reached", func(t *testing.T) {
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "v1",
-						Kind:       "Pod",
-						Name:       "pod2",
-						UID:        "1234",
-					},
+			Name:      "pod1",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "v1",
+					Kind:       "Pod",
+					Name:       "pod2",
+					UID:        "1234",
 				},
 			},
 		}
 		pod2 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod2",
-				Namespace: "default",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "v1",
-						Kind:       "Pod",
-						Name:       "pod3",
-						UID:        "1234",
-					},
+			Name:      "pod2",
+			Namespace: "default",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "v1",
+					Kind:       "Pod",
+					Name:       "pod3",
+					UID:        "1234",
 				},
 			},
 		}
 		pod3 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod3",
-				Namespace: "default",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "pod3",
+			Namespace: "default",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 
@@ -316,12 +282,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 		// Should be tracked, has label
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "pod1",
+			Namespace: "default",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		kubeclient := kube.NewDynamicFakeClient(pod1)
@@ -332,12 +296,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 		// Should not be tracked, only has annotation.
 		pod2 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod2",
-				Namespace: "default",
-				Annotations: map[string]string{
-					"argocd.argoproj.io/tracking-id": "some-app",
-				},
+			Name:      "pod2",
+			Namespace: "default",
+			Annotations: map[string]string{
+				"argocd.argoproj.io/tracking-id": "some-app",
 			},
 		}
 		kubeclient2 := kube.NewDynamicFakeClient(pod2)
@@ -352,12 +314,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 		// Should be tracked, has annotation
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				Annotations: map[string]string{
-					"argocd.argoproj.io/tracking-id": "some-app",
-				},
+			Name:      "pod1",
+			Namespace: "default",
+			Annotations: map[string]string{
+				"argocd.argoproj.io/tracking-id": "some-app",
 			},
 		}
 		kubeclient := kube.NewDynamicFakeClient(pod1)
@@ -368,12 +328,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 		// Should not be tracked, only has label
 		pod2 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod2",
-				Namespace: "default",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "pod2",
+			Namespace: "default",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		kubeclient2 := kube.NewDynamicFakeClient(pod2)
@@ -388,15 +346,13 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 		// Should be tracked, has both annotation AND label
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-				Annotations: map[string]string{
-					"argocd.argoproj.io/tracking-id": "some-app",
-				},
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "pod1",
+			Namespace: "default",
+			Annotations: map[string]string{
+				"argocd.argoproj.io/tracking-id": "some-app",
+			},
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		kubeclient := kube.NewDynamicFakeClient(pod1)
@@ -407,12 +363,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 		// Should be tracked, annotation+label uses the annotation for tracking.
 		pod2 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod2",
-				Namespace: "default",
-				Annotations: map[string]string{
-					"argocd.argoproj.io/tracking-id": "some-app",
-				},
+			Name:      "pod2",
+			Namespace: "default",
+			Annotations: map[string]string{
+				"argocd.argoproj.io/tracking-id": "some-app",
 			},
 		}
 		kubeclient2 := kube.NewDynamicFakeClient(pod2)
@@ -423,12 +377,10 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 
 		// Should not be tracked, only has label.
 		pod3 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod3",
-				Namespace: "default",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "some-app",
-				},
+			Name:      "pod3",
+			Namespace: "default",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "some-app",
 			},
 		}
 		kubeclient3 := kube.NewDynamicFakeClient(pod3)
@@ -492,28 +444,24 @@ func Test_isResourceOwnedByApp(t *testing.T) {
 			},
 		}}
 		depl := &appsv1.Deployment{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "my-operator-controller",
-				Namespace: "operators",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "operators.coreos.com/v1alpha1",
-						Kind:       "ClusterServiceVersion",
-						Name:       "my-operator.v1.0.0",
-					},
+			Name:      "my-operator-controller",
+			Namespace: "operators",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "operators.coreos.com/v1alpha1",
+					Kind:       "ClusterServiceVersion",
+					Name:       "my-operator.v1.0.0",
 				},
 			},
 		}
 		pod := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "my-operator-pod",
-				Namespace: "operators",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "apps/v1",
-						Kind:       "Deployment",
-						Name:       "my-operator-controller",
-					},
+			Name:      "my-operator-pod",
+			Namespace: "operators",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "Deployment",
+					Name:       "my-operator-controller",
 				},
 			},
 		}
@@ -591,12 +539,10 @@ func Test_processIncomingResourceRequest(t *testing.T) {
 	t.Run("Successfully get managed resource", func(t *testing.T) {
 		// Create a test pod that is managed by Argo CD
 		pod := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-pod",
-				Namespace: "default",
-				Labels: map[string]string{
-					"app.kubernetes.io/instance": "test-app", // This label indicates Argo CD management
-				},
+			Name:      "test-pod",
+			Namespace: "default",
+			Labels: map[string]string{
+				"app.kubernetes.io/instance": "test-app", // This label indicates Argo CD management
 			},
 			Spec: corev1.PodSpec{
 				Containers: []corev1.Container{
@@ -626,12 +572,10 @@ func Test_processIncomingResourceRequest(t *testing.T) {
 			UUID:      reqUUID,
 			Name:      "test-pod",
 			Namespace: "default",
-			GroupVersionResource: v1.GroupVersionResource{
-				Group:    "",
-				Version:  "v1",
-				Resource: "pods",
-			},
-			Method: http.MethodGet,
+			Group:     "",
+			Version:   "v1",
+			Resource:  "pods",
+			Method:    http.MethodGet,
 		}
 
 		ev := cloudevents.NewEvent()
@@ -668,10 +612,8 @@ func Test_processIncomingResourceRequest(t *testing.T) {
 	t.Run("Get unmanaged resource returns error", func(t *testing.T) {
 		// Create an unmanaged pod (no Argo CD labels)
 		pod := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "unmanaged-pod",
-				Namespace: "default",
-			},
+			Name:      "unmanaged-pod",
+			Namespace: "default",
 		}
 
 		// Setup test environment
@@ -692,12 +634,10 @@ func Test_processIncomingResourceRequest(t *testing.T) {
 			UUID:      reqUUID,
 			Name:      "unmanaged-pod",
 			Namespace: "default",
-			GroupVersionResource: v1.GroupVersionResource{
-				Group:    "",
-				Version:  "v1",
-				Resource: "pods",
-			},
-			Method: http.MethodGet,
+			Group:     "",
+			Version:   "v1",
+			Resource:  "pods",
+			Method:    http.MethodGet,
 		}
 
 		ev := cloudevents.NewEvent()
@@ -742,12 +682,10 @@ func Test_processIncomingResourceRequest(t *testing.T) {
 			UUID:      reqUUID,
 			Name:      "nonexistent-pod",
 			Namespace: "default",
-			GroupVersionResource: v1.GroupVersionResource{
-				Group:    "",
-				Version:  "v1",
-				Resource: "pods",
-			},
-			Method: http.MethodGet,
+			Group:     "",
+			Version:   "v1",
+			Resource:  "pods",
+			Method:    http.MethodGet,
 		}
 
 		ev := cloudevents.NewEvent()
@@ -819,16 +757,12 @@ func Test_getAvailableResources(t *testing.T) {
 	t.Run("Successfully list namespaced resources", func(t *testing.T) {
 		// Create test pods
 		pod1 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod1",
-				Namespace: "default",
-			},
+			Name:      "pod1",
+			Namespace: "default",
 		}
 		pod2 := &corev1.Pod{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "pod2",
-				Namespace: "default",
-			},
+			Name:      "pod2",
+			Namespace: "default",
 		}
 
 		kubeClient := kube.NewDynamicFakeClient(pod1, pod2)
@@ -853,14 +787,10 @@ func Test_getAvailableResources(t *testing.T) {
 	t.Run("Successfully list cluster-scoped resources", func(t *testing.T) {
 		// Create test nodes (cluster-scoped resource)
 		node1 := &corev1.Node{
-			ObjectMeta: v1.ObjectMeta{
-				Name: "node1",
-			},
+			Name: "node1",
 		}
 		node2 := &corev1.Node{
-			ObjectMeta: v1.ObjectMeta{
-				Name: "node2",
-			},
+			Name: "node2",
 		}
 
 		kubeClient := kube.NewDynamicFakeClient(node1, node2)
@@ -1074,13 +1004,9 @@ func Test_processIncomingPostResourceRequest(t *testing.T) {
 		{
 			name: "Successfully creates resource",
 			bodyObj: &corev1.Pod{
-				TypeMeta: v1.TypeMeta{
-					Kind: "Pod",
-				},
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "mypod2",
-					Namespace: "default",
-				},
+				Kind:      "Pod",
+				Name:      "mypod2",
+				Namespace: "default",
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{
 						{Name: "c", Image: "nginx"},
@@ -1095,10 +1021,8 @@ func Test_processIncomingPostResourceRequest(t *testing.T) {
 		{
 			name: "Create returns error",
 			bodyObj: &corev1.Pod{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "mypod",
-					Namespace: "nonexistent",
-				},
+				Name:      "mypod",
+				Namespace: "nonexistent",
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{
 						{Name: "c", Image: "nginx"},
@@ -1121,13 +1045,9 @@ func Test_processIncomingPostResourceRequest(t *testing.T) {
 		{
 			name: "Passes CreateOptions params",
 			bodyObj: &corev1.Pod{
-				TypeMeta: v1.TypeMeta{
-					Kind: "Pod",
-				},
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "mypod2",
-					Namespace: "default",
-				},
+				Kind:      "Pod",
+				Name:      "mypod2",
+				Namespace: "default",
 			},
 			params: map[string]string{
 				"dryRun":          "All",
@@ -1168,11 +1088,9 @@ func Test_processIncomingPostResourceRequest(t *testing.T) {
 				Params:    tc.params,
 				Namespace: tc.namespace,
 				Method:    http.MethodPost,
-				GroupVersionResource: v1.GroupVersionResource{
-					Group:    "",
-					Version:  "v1",
-					Resource: "pods",
-				},
+				Group:     "",
+				Version:   "v1",
+				Resource:  "pods",
 			}
 
 			res, err := agent.processIncomingPostResourceRequest(context.Background(), req, gvr)
@@ -1204,10 +1122,8 @@ func Test_processIncomingPatchResourceRequest(t *testing.T) {
 	}
 
 	originalObj := &corev1.Pod{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "mypod",
-			Namespace: "default",
-		},
+		Name:      "mypod",
+		Namespace: "default",
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{
 				{Name: "c", Image: "nginx"},
@@ -1302,11 +1218,9 @@ func Test_processIncomingPatchResourceRequest(t *testing.T) {
 				Params:    tc.params,
 				Namespace: tc.namespace,
 				Method:    http.MethodPatch,
-				GroupVersionResource: v1.GroupVersionResource{
-					Group:    "",
-					Version:  "v1",
-					Resource: "pods",
-				},
+				Group:     "",
+				Version:   "v1",
+				Resource:  "pods",
 			}
 
 			res, err := agent.processIncomingPatchResourceRequest(context.Background(), req, gvr)
@@ -1462,10 +1376,8 @@ func Test_processIncomingDeleteResourceRequest(t *testing.T) {
 
 	// Create a test pod for deletion
 	originalObj := &corev1.Pod{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test-pod",
-			Namespace: "default",
-		},
+		Name:      "test-pod",
+		Namespace: "default",
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{
 				{Name: "c", Image: "nginx"},
@@ -1536,11 +1448,9 @@ func Test_processIncomingDeleteResourceRequest(t *testing.T) {
 				Body:      tc.deleteBody,
 				Namespace: tc.namespace,
 				Method:    http.MethodDelete,
-				GroupVersionResource: v1.GroupVersionResource{
-					Group:    gvr.Group,
-					Version:  gvr.Version,
-					Resource: gvr.Resource,
-				},
+				Group:     gvr.Group,
+				Version:   gvr.Version,
+				Resource:  gvr.Resource,
 			}
 
 			err := agent.processIncomingDeleteResourceRequest(context.Background(), req, gvr)

@@ -27,7 +27,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/wI2L/jsondiff"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"
 )
@@ -57,14 +56,12 @@ func Test_NewKubernetes(t *testing.T) {
 
 func mkAppProjects() []runtime.Object {
 	appProjects := make([]runtime.Object, 10)
-	for i := 0; i < 10; i += 1 {
+	for i := range 10 {
 		appProjects[i] = runtime.Object(&v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "app-project",
-				Namespace: fmt.Sprintf("ns%d", i),
-				Labels:    map[string]string{"foo": "bar"},
-			},
-			Spec: v1alpha1.AppProjectSpec{},
+			Name:      "app-project",
+			Namespace: fmt.Sprintf("ns%d", i),
+			Labels:    map[string]string{"foo": "bar"},
+			Spec:      v1alpha1.AppProjectSpec{},
 		})
 	}
 	return appProjects
@@ -75,14 +72,14 @@ func Test_Create(t *testing.T) {
 	t.Run("Create app project", func(t *testing.T) {
 		fakeAppC := fakeclient.NewSimpleClientset(appProjects...)
 		k := NewKubernetesBackend(fakeAppC, "", nil, true)
-		project, err := k.Create(context.TODO(), &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "foo", Namespace: "bar"}})
+		project, err := k.Create(context.TODO(), &v1alpha1.AppProject{Name: "foo", Namespace: "bar"})
 		assert.NoError(t, err)
 		assert.NotNil(t, project)
 	})
 	t.Run("Create existing app project", func(t *testing.T) {
 		fakeAppC := fakeclient.NewSimpleClientset(appProjects...)
 		k := NewKubernetesBackend(fakeAppC, "", nil, true)
-		project, err := k.Create(context.TODO(), &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "app-project", Namespace: "ns1"}})
+		project, err := k.Create(context.TODO(), &v1alpha1.AppProject{Name: "app-project", Namespace: "ns1"})
 		assert.ErrorContains(t, err, "exists")
 		assert.Equal(t, &v1alpha1.AppProject{}, project)
 	})
@@ -129,14 +126,14 @@ func Test_Update(t *testing.T) {
 	t.Run("Update existing app project", func(t *testing.T) {
 		fakeAppC := fakeclient.NewSimpleClientset(appProjects...)
 		k := NewKubernetesBackend(fakeAppC, "", nil, true)
-		project, err := k.Update(context.TODO(), &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "app-project", Namespace: "ns1"}})
+		project, err := k.Update(context.TODO(), &v1alpha1.AppProject{Name: "app-project", Namespace: "ns1"})
 		assert.NoError(t, err)
 		assert.NotNil(t, project)
 	})
 	t.Run("Update non-existing app project", func(t *testing.T) {
 		fakeAppC := fakeclient.NewSimpleClientset(appProjects...)
 		k := NewKubernetesBackend(fakeAppC, "", nil, true)
-		project, err := k.Update(context.TODO(), &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "app-project", Namespace: "ns10"}})
+		project, err := k.Update(context.TODO(), &v1alpha1.AppProject{Name: "app-project", Namespace: "ns10"})
 		assert.ErrorContains(t, err, "not found")
 		assert.Equal(t, &v1alpha1.AppProject{}, project)
 	})
@@ -157,7 +154,7 @@ func Test_Patch(t *testing.T) {
 	t.Run("Update non-existing app project", func(t *testing.T) {
 		fakeAppC := fakeclient.NewSimpleClientset(appProjects...)
 		k := NewKubernetesBackend(fakeAppC, "", nil, true)
-		project, err := k.Update(context.TODO(), &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "app-project", Namespace: "ns10"}})
+		project, err := k.Update(context.TODO(), &v1alpha1.AppProject{Name: "app-project", Namespace: "ns10"})
 		assert.ErrorContains(t, err, "not found")
 		assert.Equal(t, &v1alpha1.AppProject{}, project)
 	})

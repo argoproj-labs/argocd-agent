@@ -186,10 +186,8 @@ func Test_CreateEvents(t *testing.T) {
 
 	t.Run("Update the application if it already exists", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-			},
+			Name:      "test",
+			Namespace: "argocd",
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -234,16 +232,14 @@ func Test_CreateEvents(t *testing.T) {
 
 	t.Run("Create application in autonomous mode", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "argoproj.io/v1alpha1",
-						Kind:       "ApplicationSet",
-						Name:       "test",
-						UID:        "test",
-					},
+			Name:      "test",
+			Namespace: "argocd",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "argoproj.io/v1alpha1",
+					Kind:       "ApplicationSet",
+					Name:       "test",
+					UID:        "test",
 				},
 			},
 			Spec: v1alpha1.ApplicationSpec{
@@ -299,10 +295,8 @@ func Test_CreateEvents(t *testing.T) {
 	})
 	t.Run("Create application in autonomous mode rewrites child app namespaces in status.resources", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "parent-app",
-				Namespace: "argocd",
-			},
+			Name:      "parent-app",
+			Namespace: "argocd",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Source: &v1alpha1.ApplicationSource{
@@ -361,16 +355,14 @@ func Test_CreateEvents(t *testing.T) {
 	})
 	t.Run("Create pre-existing application in autonomous mode", func(t *testing.T) {
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "argoproj.io/v1alpha1",
-						Kind:       "ApplicationSet",
-						Name:       "test",
-						UID:        "test",
-					},
+			Name:      "test",
+			Namespace: "argocd",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "argoproj.io/v1alpha1",
+					Kind:       "ApplicationSet",
+					Name:       "test",
+					UID:        "test",
 				},
 			},
 			Spec: v1alpha1.ApplicationSpec{
@@ -440,10 +432,8 @@ func Test_StatusUpdateEvents(t *testing.T) {
 		agentName := "my-cluster"
 
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: agentName,
-			},
+			Name:      "test",
+			Namespace: agentName,
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -494,10 +484,8 @@ func Test_StatusUpdateEvents(t *testing.T) {
 		agentName := "my-cluster"
 
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: principalNs,
-			},
+			Name:      "test",
+			Namespace: principalNs,
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -557,10 +545,8 @@ func Test_StatusUpdateEvents(t *testing.T) {
 		// The app genuinely lives in the agent's namespace on both sides
 		// (no remapping occurred on the agent, so no annotation was stamped).
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: agentNs,
-			},
+			Name:      "test",
+			Namespace: agentNs,
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -617,10 +603,8 @@ func Test_StatusUpdateEvents(t *testing.T) {
 		tenantNs := "team-a"
 
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "tenant-app",
-				Namespace: tenantNs,
-			},
+			Name:      "tenant-app",
+			Namespace: tenantNs,
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -674,10 +658,8 @@ func Test_StatusUpdateEvents(t *testing.T) {
 		agentName := "my-cluster"
 
 		existingApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: appNs,
-			},
+			Name:      "test",
+			Namespace: appNs,
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -729,16 +711,14 @@ func Test_StatusUpdateEvents(t *testing.T) {
 func Test_UpdateEvents(t *testing.T) {
 	t.Run("Spec update for autonomous mode succeeds", func(t *testing.T) {
 		upApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "argoproj.io/v1alpha1",
-						Kind:       "ApplicationSet",
-						Name:       "test",
-						UID:        "test",
-					},
+			Name:      "test",
+			Namespace: "argocd",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "argoproj.io/v1alpha1",
+					Kind:       "ApplicationSet",
+					Name:       "test",
+					UID:        "test",
 				},
 			},
 			Spec: v1alpha1.ApplicationSpec{
@@ -759,10 +739,8 @@ func Test_UpdateEvents(t *testing.T) {
 			},
 		}
 		exApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "foo",
-			},
+			Name:      "test",
+			Namespace: "foo",
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -827,10 +805,8 @@ func Test_UpdateEvents(t *testing.T) {
 
 	t.Run("SpecUpdate in autonomous mode rewrites child app namespaces in status.resources", func(t *testing.T) {
 		upApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "parent-app",
-				Namespace: "argocd",
-			},
+			Name:      "parent-app",
+			Namespace: "argocd",
 			Spec: v1alpha1.ApplicationSpec{
 				Project: "default",
 				Source: &v1alpha1.ApplicationSource{
@@ -905,10 +881,8 @@ func Test_UpdateEvents(t *testing.T) {
 	})
 	t.Run("Spec update for managed mode fails", func(t *testing.T) {
 		upApp := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-			},
+			Name:      "test",
+			Namespace: "argocd",
 			Spec: v1alpha1.ApplicationSpec{
 				Source: &v1alpha1.ApplicationSource{
 					RepoURL:        "foo",
@@ -966,11 +940,9 @@ func Test_DeleteEvents_ManagedMode(t *testing.T) {
 
 		t.Run(test.name, func(t *testing.T) {
 			delApp := &v1alpha1.Application{
-				ObjectMeta: v1.ObjectMeta{
-					Name:       "test",
-					Namespace:  "foo",
-					Finalizers: []string{},
-				},
+				Name:       "test",
+				Namespace:  "foo",
+				Finalizers: []string{},
 				Spec: v1alpha1.ApplicationSpec{
 					Source: &v1alpha1.ApplicationSource{
 						RepoURL:        "foo",
@@ -1110,16 +1082,14 @@ func Test_processAppProjectEvent(t *testing.T) {
 
 	t.Run("Create appProject in autonomous mode", func(t *testing.T) {
 		project := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "argoproj.io/v1alpha1",
-						Kind:       "ApplicationSet",
-						Name:       "owner",
-						UID:        "uid-1",
-					},
+			Name:      "test",
+			Namespace: "argocd",
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "argoproj.io/v1alpha1",
+					Kind:       "ApplicationSet",
+					Name:       "owner",
+					UID:        "uid-1",
 				},
 			},
 			Spec: v1alpha1.AppProjectSpec{
@@ -1178,10 +1148,8 @@ func Test_processAppProjectEvent(t *testing.T) {
 
 	t.Run("Update appProject in autonomous mode", func(t *testing.T) {
 		project := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "foo-test",
-				Namespace: "argocd",
-			},
+			Name:      "foo-test",
+			Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"foo"},
 				Destinations: []v1alpha1.ApplicationDestination{
@@ -1238,10 +1206,8 @@ func Test_processAppProjectEvent(t *testing.T) {
 
 	t.Run("Delete AppProject in managed mode", func(t *testing.T) {
 		upApp := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test",
-				Namespace: "argocd",
-			},
+			Name:      "test",
+			Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"foo"},
 			},
@@ -1312,10 +1278,8 @@ func Test_processAppProjectEvent(t *testing.T) {
 
 		// Create existing project first
 		existingProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-agent-test-project",
-				Namespace: principalNamespace,
-			},
+			Name:      "test-agent-test-project",
+			Namespace: principalNamespace,
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
 				Destinations: []v1alpha1.ApplicationDestination{
@@ -1376,10 +1340,8 @@ func Test_processAppProjectEvent(t *testing.T) {
 
 		// Create existing project first
 		existingProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-agent-test-project",
-				Namespace: principalNamespace,
-			},
+			Name:      "test-agent-test-project",
+			Namespace: principalNamespace,
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
 				Destinations: []v1alpha1.ApplicationDestination{
@@ -1469,10 +1431,8 @@ func Test_processAppProjectEvent(t *testing.T) {
 		agentName := "agent-auto"
 
 		project := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "my-project",
-				Namespace: "argocd",
-			},
+			Name:      "my-project",
+			Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
 				Destinations: []v1alpha1.ApplicationDestination{
@@ -1536,10 +1496,8 @@ func Test_processAppProjectEvent(t *testing.T) {
 		require.NoError(t, err)
 
 		existingProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      prefixedName,
-				Namespace: "argocd",
-			},
+			Name:      prefixedName,
+			Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos:      []string{"*"},
 				SourceNamespaces: []string{agentName},
@@ -1555,10 +1513,8 @@ func Test_processAppProjectEvent(t *testing.T) {
 		s.setAgentMode(agentName, types.AgentModeAutonomous)
 
 		updatedProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "my-project",
-				Namespace: "argocd",
-			},
+			Name:      "my-project",
+			Namespace: "argocd",
 			Spec: v1alpha1.AppProjectSpec{
 				SourceRepos: []string{"*"},
 				Destinations: []v1alpha1.ApplicationDestination{
@@ -1919,10 +1875,8 @@ const (
 // spec.destination.name, which is what destination-based mapping routes on.
 func ownedApp(name, namespace, agentName string) *v1alpha1.Application {
 	return &v1alpha1.Application{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: v1alpha1.ApplicationSpec{
 			Source: &v1alpha1.ApplicationSource{
 				RepoURL:        "foo",

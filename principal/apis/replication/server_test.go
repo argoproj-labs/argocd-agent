@@ -33,7 +33,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // mockStateProvider implements AgentStateProvider for testing
@@ -153,8 +152,8 @@ func (m *mockGrpcStream) Context() context.Context {
 func (m *mockGrpcStream) SetHeader(_ metadata.MD) error  { return nil }
 func (m *mockGrpcStream) SendHeader(_ metadata.MD) error { return nil }
 func (m *mockGrpcStream) SetTrailer(_ metadata.MD)       {}
-func (m *mockGrpcStream) SendMsg(_ interface{}) error    { return nil }
-func (m *mockGrpcStream) RecvMsg(_ interface{}) error    { return nil }
+func (m *mockGrpcStream) SendMsg(_ any) error            { return nil }
+func (m *mockGrpcStream) RecvMsg(_ any) error            { return nil }
 
 func (m *mockGrpcStream) SentEvents() []*replicationapi.ReplicatedEvent {
 	m.mu.Lock()
@@ -449,8 +448,7 @@ func TestServerForwardEvent_RoundTrip(t *testing.T) {
 	stateProvider := newMockStateProvider()
 	server := NewServer(forwarder, stateProvider)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go forwarder.Run(ctx)
 
 	stream := newMockGrpcStream()
@@ -459,12 +457,10 @@ func TestServerForwardEvent_RoundTrip(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 
 	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            "my-app",
-			Namespace:       "argocd",
-			UID:             "test-uid-123",
-			ResourceVersion: "1",
-		},
+		Name:            "my-app",
+		Namespace:       "argocd",
+		UID:             "test-uid-123",
+		ResourceVersion: "1",
 	}
 	cloudEvent := event.NewEventSource("test").ApplicationEvent(event.Create, app)
 	ev := event.New(cloudEvent, targets.Application)
@@ -519,8 +515,7 @@ func TestBufferingAdapter(t *testing.T) {
 		stateProvider := newMockStateProvider()
 		server := NewServer(forwarder, stateProvider)
 
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx := t.Context()
 		go forwarder.Run(ctx)
 
 		stream := newMockGrpcStream()

@@ -229,10 +229,8 @@ func TestSpireMTLSTestSuite(t *testing.T) {
 
 func newSpireGuestbookApplication(namespace string, mode string, authMethod string) argoapp.Application {
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      fmt.Sprintf("spire-%s-guestbook", authMethod),
-			Namespace: namespace,
-		},
+		Name:      fmt.Sprintf("spire-%s-guestbook", authMethod),
+		Namespace: namespace,
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{

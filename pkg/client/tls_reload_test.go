@@ -650,8 +650,8 @@ func caTestCertificate(t *testing.T) (string, string) {
 
 func clientTLSSecret(certPEM, keyPEM string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "argocd-agent-client-tls", Namespace: "argocd"},
-		Type:       corev1.SecretTypeTLS,
+		Name: "argocd-agent-client-tls", Namespace: "argocd",
+		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": []byte(certPEM),
 			"tls.key": []byte(keyPEM),
@@ -661,8 +661,8 @@ func clientTLSSecret(certPEM, keyPEM string) *corev1.Secret {
 
 func caSecret(caPEM string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "argocd-agent-ca", Namespace: "argocd"},
-		Data:       map[string][]byte{"ca.crt": []byte(caPEM)},
+		Name: "argocd-agent-ca", Namespace: "argocd",
+		Data: map[string][]byte{"ca.crt": []byte(caPEM)},
 	}
 }
 

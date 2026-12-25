@@ -31,10 +31,8 @@ import (
 func NewFakeKubeClient(namespace string) *kubefake.Clientset {
 	// Add the required Redis secret for cluster cache functionality
 	redisSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-redis",
-			Namespace: namespace,
-		},
+		Name:      "argocd-redis",
+		Namespace: namespace,
 		Data: map[string][]byte{
 			"auth": []byte(uuid.NewString()),
 		},
@@ -51,10 +49,8 @@ func NewFakeClientsetWithResources(objects ...runtime.Object) *kubefake.Clientse
 func NewKubernetesFakeClientWithApps(namespace string, apps ...runtime.Object) *kube.KubernetesClient {
 	// Add the required Redis secret for cluster cache functionality
 	redisSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-redis",
-			Namespace: namespace,
-		},
+		Name:      "argocd-redis",
+		Namespace: namespace,
 		Data: map[string][]byte{
 			"auth": []byte(uuid.NewString()),
 		},

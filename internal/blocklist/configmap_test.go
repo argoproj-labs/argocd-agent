@@ -55,8 +55,8 @@ func TestLoadFromConfigMap(t *testing.T) {
 
 	t.Run("returns fingerprints from existing ConfigMap", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: config.ConfigMapNameTLSBlocklist, Namespace: ns},
-			Data:       map[string]string{"AABB": "", "CCDD": ""},
+			Name: config.ConfigMapNameTLSBlocklist, Namespace: ns,
+			Data: map[string]string{"AABB": "", "CCDD": ""},
 		}
 		client := fake.NewSimpleClientset(cm)
 		fps, err := LoadFromConfigMap(context.Background(), client, ns)
@@ -66,8 +66,8 @@ func TestLoadFromConfigMap(t *testing.T) {
 
 	t.Run("returns empty for empty data", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: config.ConfigMapNameTLSBlocklist, Namespace: ns},
-			Data:       map[string]string{},
+			Name: config.ConfigMapNameTLSBlocklist, Namespace: ns,
+			Data: map[string]string{},
 		}
 		client := fake.NewSimpleClientset(cm)
 		fps, err := LoadFromConfigMap(context.Background(), client, ns)
@@ -91,8 +91,8 @@ func TestSaveToConfigMap(t *testing.T) {
 
 	t.Run("updates existing ConfigMap", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: config.ConfigMapNameTLSBlocklist, Namespace: ns},
-			Data:       map[string]string{"AABB": ""},
+			Name: config.ConfigMapNameTLSBlocklist, Namespace: ns,
+			Data: map[string]string{"AABB": ""},
 		}
 		client := fake.NewSimpleClientset(cm)
 		err := SaveToConfigMap(context.Background(), client, ns, []string{"AABB", "CCDD"})

@@ -394,10 +394,8 @@ func NewAgentCreateCommand() *cobra.Command {
 
 			// Then, store this cluster configuration in a secret.
 			sec := &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      clusterSecretName(agentName),
-					Namespace: principalCfg.Namespace,
-				},
+				Name:      clusterSecretName(agentName),
+				Namespace: principalCfg.Namespace,
 			}
 			err = agentcluster.ClusterToSecret(clus, sec)
 			if err != nil {

@@ -273,10 +273,8 @@ func (suite *CacheTestSuite) Test_RevertManagedAppDeletion() {
 
 	t.Log("Delete application directly from managed agent")
 	requires.NoError(suite.ManagedAgentClient.Delete(suite.Ctx, &argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      app.Name,
-			Namespace: fixture.ManagedAgentAppNamespace(),
-		},
+		Name:      app.Name,
+		Namespace: fixture.ManagedAgentAppNamespace(),
 	}, metav1.DeleteOptions{}))
 
 	t.Log("Verify application is automatically recreated on managed agent")
@@ -326,10 +324,8 @@ func (suite *CacheTestSuite) Test_RevertAppProjectUpdatesManagedMode() {
 
 	// Delete the appProject from the workload cluster and ensure it is recreated to be in sync with the control-plane
 	managedAppProject := &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appProject.Name,
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      appProject.Name,
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err = suite.ManagedAgentClient.Delete(suite.Ctx, managedAppProject, metav1.DeleteOptions{})
 	requires.NoError(err)
@@ -378,10 +374,8 @@ func (suite *CacheTestSuite) Test_RevertAppProjectUpdatesAutonomousMode() {
 
 	// Delete the appProject from the control-plane and ensure it is recreated to be in sync with the agent
 	principalAppProject := &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      autonomousProjName,
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      autonomousProjName,
+		Namespace: fixture.PrincipalNamespace,
 	}
 	err = suite.PrincipalClient.Delete(suite.Ctx, principalAppProject, metav1.DeleteOptions{})
 	requires.NoError(err)
@@ -441,10 +435,8 @@ func (suite *CacheTestSuite) Test_RevertRepositoryUpdatesManagedMode() {
 
 	// Delete the repository from the workload cluster and ensure it is recreated to be in sync with the control-plane
 	managedRepository := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      repository.Name,
-			Namespace: fixture.ManagedAgentNamespace,
-		},
+		Name:      repository.Name,
+		Namespace: fixture.ManagedAgentNamespace,
 	}
 	err = suite.ManagedAgentClient.Delete(suite.Ctx, managedRepository, metav1.DeleteOptions{})
 	requires.NoError(err)
@@ -466,10 +458,8 @@ func createApp(ctx context.Context, client fixture.KubeClient, requires *require
 	}
 
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      name,
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{
@@ -491,10 +481,8 @@ func createApp(ctx context.Context, client fixture.KubeClient, requires *require
 
 func createAutonomousApp(ctx context.Context, client fixture.KubeClient, requires *require.Assertions) argoapp.Application {
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      "guestbook",
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
 			Source: &argoapp.ApplicationSource{

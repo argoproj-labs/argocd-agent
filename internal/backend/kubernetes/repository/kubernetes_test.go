@@ -40,12 +40,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "valid repository secret",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -58,12 +56,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret in wrong namespace",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "other-namespace",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "my-repo",
+				Namespace: "other-namespace",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -92,11 +88,9 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret with empty labels",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels:    map[string]string{},
-				},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels:    map[string]string{},
 				Data: map[string][]byte{
 					"project": []byte("default"),
 					"url":     []byte("https://github.com/example/repo.git"),
@@ -108,12 +102,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret with wrong secret type label",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -126,12 +118,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret with missing secret type label",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						"other-label": "other-value",
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					"other-label": "other-value",
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),
@@ -144,12 +134,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret with nil data",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: nil,
 			},
@@ -159,12 +147,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret with empty data",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{},
 			},
@@ -174,12 +160,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret missing project field",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"url":      []byte("https://github.com/example/repo.git"),
@@ -193,12 +177,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret with empty project field",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte(""),
@@ -211,16 +193,14 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "secret with additional valid fields",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-						"additional-label":        "additional-value",
-					},
-					Annotations: map[string]string{
-						"annotation-key": "annotation-value",
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
+					"additional-label":        "additional-value",
+				},
+				Annotations: map[string]string{
+					"annotation-key": "annotation-value",
 				},
 				Data: map[string][]byte{
 					"project":       []byte("my-project"),
@@ -236,12 +216,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "different namespace scenarios",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "repo-in-custom-ns",
-					Namespace: "custom-namespace",
-					Labels: map[string]string{
-						common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
-					},
+				Name:      "repo-in-custom-ns",
+				Namespace: "custom-namespace",
+				Labels: map[string]string{
+					common.LabelKeySecretType: common.LabelValueSecretTypeRepository,
 				},
 				Data: map[string][]byte{
 					"project": []byte("custom-project"),
@@ -254,12 +232,10 @@ func Test_isValidRepositorySecret(t *testing.T) {
 		{
 			name: "case sensitivity test - wrong case in secret type",
 			secret: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "my-repo",
-					Namespace: "argocd",
-					Labels: map[string]string{
-						common.LabelKeySecretType: "Repository", // Wrong case
-					},
+				Name:      "my-repo",
+				Namespace: "argocd",
+				Labels: map[string]string{
+					common.LabelKeySecretType: "Repository", // Wrong case
 				},
 				Data: map[string][]byte{
 					"project": []byte("default"),

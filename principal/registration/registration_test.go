@@ -68,11 +68,9 @@ func createTestClientCertSecret(t *testing.T, kubeclient kubernetes.Interface) s
 
 	// Create secret with tls.crt, tls.key, and ca.crt
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      testClientCertSecretName,
-			Namespace: testNamespace,
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      testClientCertSecretName,
+		Namespace: testNamespace,
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": []byte(clientCertPEM),
 			"tls.key": []byte(clientKeyPEM),
@@ -233,12 +231,10 @@ func Test_RegisterAgent(t *testing.T) {
 
 	t.Run("Preserves a manually created bearer token and TLS with self agent registration enabled", func(t *testing.T) {
 		manualSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      cluster.GetClusterSecretName(testAgentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					cluster.LabelKeyClusterAgentMapping: testAgentName,
-				},
+			Name:      cluster.GetClusterSecretName(testAgentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				cluster.LabelKeyClusterAgentMapping: testAgentName,
 			},
 			Data: map[string][]byte{
 				"config": []byte(`{"bearerToken":"stale-token","tlsClientConfig":{"caData":"Y2EtZGF0YQ==","certData":"Y2VydC1kYXRh","keyData":"a2V5LWRhdGE="}}`),
@@ -259,12 +255,10 @@ func Test_RegisterAgent(t *testing.T) {
 	t.Run("Does not modify manually created cluster secret", func(t *testing.T) {
 		// Create a manual secret without self-registered label
 		manualSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      cluster.GetClusterSecretName(testAgentName),
-				Namespace: testNamespace,
-				Labels: map[string]string{
-					cluster.LabelKeyClusterAgentMapping: testAgentName,
-				},
+			Name:      cluster.GetClusterSecretName(testAgentName),
+			Namespace: testNamespace,
+			Labels: map[string]string{
+				cluster.LabelKeyClusterAgentMapping: testAgentName,
 			},
 			Data: map[string][]byte{
 				"config": []byte(`{"tlsClientConfig":{"caData":"Y2EtZGF0YQ==","certData":"Y2VydC1kYXRh","keyData":"a2V5LWRhdGE="}}`),

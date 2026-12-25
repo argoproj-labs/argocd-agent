@@ -38,10 +38,8 @@ func (suite *LogsStreamingTestSuite) Test_logs_streaming_managed() {
 	// Create a application on the managed-agent's cluster
 	appName := "guestbook-logs"
 	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appName,
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-		},
+		Name:      appName,
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{
@@ -138,10 +136,8 @@ func (suite *LogsStreamingTestSuite) Test_logs_streaming_autonomous() {
 	// Create a application on the autonomous-agent's cluster
 	appName := "guestbook-logs-autonomous"
 	app := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appName,
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      appName,
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: v1alpha1.ApplicationSpec{
 			Project: "default",
 			Source: &v1alpha1.ApplicationSource{

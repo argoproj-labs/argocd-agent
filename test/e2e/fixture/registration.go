@@ -86,10 +86,8 @@ func GetClusterSecret(ctx context.Context, client KubeClient, agentName string) 
 func DeleteClusterSecret(ctx context.Context, client KubeClient, agentName string) error {
 	secretName := "cluster-" + agentName
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      secretName,
-			Namespace: PrincipalNamespace,
-		},
+		Name:      secretName,
+		Namespace: PrincipalNamespace,
 	}
 	return client.Delete(ctx, secret, metav1.DeleteOptions{})
 }
@@ -135,11 +133,9 @@ func CreateSharedClientCertSecret(ctx context.Context, principalClient, agentCli
 
 	// Create the shared client cert secret with tls.crt, tls.key, and ca.crt
 	sharedSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      SharedClientCertSecretName,
-			Namespace: PrincipalNamespace,
-		},
-		Type: corev1.SecretTypeTLS,
+		Name:      SharedClientCertSecretName,
+		Namespace: PrincipalNamespace,
+		Type:      corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": tlsCert,
 			"tls.key": tlsKey,
@@ -157,10 +153,8 @@ func CreateSharedClientCertSecret(ctx context.Context, principalClient, agentCli
 // DeleteSharedClientCertSecret deletes the shared client certificate secret.
 func DeleteSharedClientCertSecret(ctx context.Context, client KubeClient) error {
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      SharedClientCertSecretName,
-			Namespace: PrincipalNamespace,
-		},
+		Name:      SharedClientCertSecretName,
+		Namespace: PrincipalNamespace,
 	}
 	err := client.Delete(ctx, secret, metav1.DeleteOptions{})
 	if errors.IsNotFound(err) {

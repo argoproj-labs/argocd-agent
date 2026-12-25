@@ -629,10 +629,8 @@ func TestWebSocketToSPDYFallback(t *testing.T) {
 	defer server.Close()
 
 	config := &rest.Config{
-		Host: server.URL,
-		TLSClientConfig: rest.TLSClientConfig{
-			Insecure: true,
-		},
+		Host:     server.URL,
+		Insecure: true,
 	}
 
 	execPath := "/api/v1/namespaces/test/pods/test-pod/exec?command=sh&stdin=true&stdout=true&tty=true"

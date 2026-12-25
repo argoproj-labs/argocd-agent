@@ -121,11 +121,9 @@ func NewPKIInitCommand() *cobra.Command {
 			}
 
 			sec := &corev1.Secret{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      config.SecretNamePrincipalCA,
-					Namespace: principalCfg.Namespace,
-				},
-				Type: corev1.SecretTypeTLS,
+				Name:      config.SecretNamePrincipalCA,
+				Namespace: principalCfg.Namespace,
+				Type:      corev1.SecretTypeTLS,
 				Data: map[string][]byte{
 					"tls.crt": []byte(cert),
 					"tls.key": []byte(key),
@@ -175,11 +173,9 @@ func NewPKIPropagateCommand() *cobra.Command {
 				cmdutil.Fatal("Error getting CA secret from principal: %v", err)
 			}
 			agentSecret := &corev1.Secret{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      config.SecretNameAgentCA,
-					Namespace: agentCfg.Namespace,
-				},
-				Type: corev1.SecretTypeOpaque,
+				Name:      config.SecretNameAgentCA,
+				Namespace: agentCfg.Namespace,
+				Type:      corev1.SecretTypeOpaque,
 				Data: map[string][]byte{
 					"ca.crt": caSecret.Data["tls.crt"],
 				},
@@ -257,11 +253,9 @@ cluster in the HA pair, before issuing any certificates there with "pki issue".`
 			}
 
 			targetSecret := &corev1.Secret{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      config.SecretNamePrincipalCA,
-					Namespace: targetNamespace,
-				},
-				Type: corev1.SecretTypeTLS,
+				Name:      config.SecretNamePrincipalCA,
+				Namespace: targetNamespace,
+				Type:      corev1.SecretTypeTLS,
 				Data: map[string][]byte{
 					"tls.crt": caSecret.Data["tls.crt"],
 					"tls.key": caSecret.Data["tls.key"],
@@ -305,10 +299,10 @@ func NewPKIInspectCommand() *cobra.Command {
 	)
 
 	type inspectSummary struct {
-		CA            certificateSummary `json:"ca,omitempty" yaml:"ca,omitempty" text:"CA,omitempty"`
-		Principal     certificateSummary `json:"principal,omitempty" yaml:"principal,omitempty" text:"Principal,omitempty"`
-		ResourceProxy certificateSummary `json:"resourceProxy,omitempty" yaml:"resourceProxy,omitempty" text:"Resource Proxy,omitempty"`
-		HAAdmin       certificateSummary `json:"haAdmin,omitempty" yaml:"haAdmin,omitempty" text:"HA Admin,omitempty"`
+		CA            certificateSummary `json:"ca" yaml:"ca,omitempty" text:"CA,omitempty"`
+		Principal     certificateSummary `json:"principal" yaml:"principal,omitempty" text:"Principal,omitempty"`
+		ResourceProxy certificateSummary `json:"resourceProxy" yaml:"resourceProxy,omitempty" text:"Resource Proxy,omitempty"`
+		HAAdmin       certificateSummary `json:"haAdmin" yaml:"haAdmin,omitempty" text:"HA Admin,omitempty"`
 	}
 	command := &cobra.Command{
 		Short: "NON-PROD!! Inspect the configured PKI",
@@ -577,11 +571,9 @@ func NewPKIIssueAgentClientCert() *cobra.Command {
 			}
 
 			agentSecret := &corev1.Secret{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      config.SecretNameAgentCA,
-					Namespace: agentNamespace,
-				},
-				Type: corev1.SecretTypeOpaque,
+				Name:      config.SecretNameAgentCA,
+				Namespace: agentNamespace,
+				Type:      corev1.SecretTypeOpaque,
 				Data: map[string][]byte{
 					"ca.crt": caSecret.Data["tls.crt"],
 				},
@@ -767,11 +759,9 @@ func issueAndSaveSecret(outContext, outName, outNamespace string, upsert bool, v
 	}
 
 	secret := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      outName,
-			Namespace: outNamespace,
-		},
-		Type: "kubernetes.io/tls",
+		Name:      outName,
+		Namespace: outNamespace,
+		Type:      "kubernetes.io/tls",
 		Data: map[string][]byte{
 			"tls.crt": []byte(cert),
 			"tls.key": []byte(key),

@@ -91,7 +91,7 @@ func (suite *DestinationMappingTestSuite) TestForgedAgentCanUpdateItsOwnApplicat
 
 	marker := fmt.Sprintf("self-owned-%d", time.Now().UnixNano())
 	update := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{Name: appName, Namespace: destMapAgentNamespace},
+		Name: appName, Namespace: destMapAgentNamespace,
 		Status: v1alpha1.ApplicationStatus{
 			Health: v1alpha1.AppHealthStatus{Status: health.HealthStatusDegraded},
 			Conditions: []v1alpha1.ApplicationCondition{
@@ -168,10 +168,8 @@ func (suite *DestinationMappingTestSuite) TestStatusUpdateConfusedDeputy() {
 	marker := fmt.Sprintf("forged-by-%s-%d", attackerAgentName, time.Now().UnixNano())
 	t.Log("Attacker forges a status-update for the VICTIM's application, which it does not own")
 	forged := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appName,
-			Namespace: destMapAgentNamespace,
-		},
+		Name:      appName,
+		Namespace: destMapAgentNamespace,
 		Status: v1alpha1.ApplicationStatus{
 			Health: v1alpha1.AppHealthStatus{
 				Status: health.HealthStatusDegraded,
@@ -260,10 +258,8 @@ func (suite *DestinationMappingTestSuite) TestOperationPropagationConfusedDeputy
 	marker := fmt.Sprintf("forged-sync-by-%s-%d", attackerAgentName, time.Now().UnixNano())
 	t.Log("Attacker forges a sync Operation for the VICTIM's application, which it does not own")
 	forged := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appName,
-			Namespace: destMapAgentNamespace,
-		},
+		Name:      appName,
+		Namespace: destMapAgentNamespace,
 		Operation: &v1alpha1.Operation{
 			Sync: &v1alpha1.SyncOperation{},
 			InitiatedBy: v1alpha1.OperationInitiator{
@@ -359,7 +355,7 @@ func (suite *DestinationMappingTestSuite) TestDeleteConfusedDeputy() {
 	defer attacker.Disconnect()
 
 	forged := &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{Name: appName, Namespace: destMapAgentNamespace},
+		Name: appName, Namespace: destMapAgentNamespace,
 	}
 
 	t.Log("the attacker must not be able to strip the finalizer or complete the deletion")

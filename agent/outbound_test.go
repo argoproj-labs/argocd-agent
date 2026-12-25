@@ -31,7 +31,7 @@ func Test_addAppCreationToQueue(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	t.Run("Add some application in autonomous mode", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		a.addAppCreationToQueue(app)
 		defer a.appManager.ClearManaged()
 
@@ -47,7 +47,7 @@ func Test_addAppCreationToQueue(t *testing.T) {
 	})
 
 	t.Run("Add some application in managed mode", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		a.mode = types.AgentModeManaged
 		defer func() {
 			a.mode = types.AgentModeAutonomous
@@ -65,7 +65,7 @@ func Test_addAppCreationToQueue(t *testing.T) {
 	t.Run("Add some application that is already managed", func(t *testing.T) {
 		a.appManager.Manage("agent/guestbook")
 		defer a.appManager.ClearManaged()
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		a.addAppCreationToQueue(app)
 
 		// Should have an update event in queue (creation for already-managed app is forwarded as update)
@@ -82,7 +82,7 @@ func Test_addAppCreationToQueue(t *testing.T) {
 	t.Run("Use the default queue irrespective of the Client ID", func(t *testing.T) {
 		defer a.appManager.ClearManaged()
 		a.remote.SetClientID("notexisting")
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "testapp", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "testapp", Namespace: "agent"}
 		a.addAppCreationToQueue(app)
 
 		// Should have an event in queue
@@ -100,7 +100,7 @@ func Test_addAppUpdateToQueue(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	t.Run("Update event for autonomous agent", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		// App must be already managed for event to be generated
 		_ = a.appManager.Manage("agent/guestbook")
 		a.mode = types.AgentModeAutonomous
@@ -113,9 +113,9 @@ func Test_addAppUpdateToQueue(t *testing.T) {
 	})
 
 	t.Run("Update event for managed agent", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent", Annotations: map[string]string{
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent", Annotations: map[string]string{
 			manager.SourceUIDAnnotation: "sourceuid",
-		}}}
+		}}
 		// App must be already managed for event to be generated
 		_ = a.appManager.Manage("agent/guestbook")
 		a.mode = types.AgentModeManaged
@@ -128,14 +128,14 @@ func Test_addAppUpdateToQueue(t *testing.T) {
 	})
 
 	t.Run("Update event for unmanaged application", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		a.addAppUpdateToQueue(app, app)
 		defer a.appManager.Unmanage("agent/guestbook")
 		require.Equal(t, 0, a.queues.SendQ(defaultQueueName).Len())
 	})
 
 	t.Run("Update event for managed agent where application has no source uid", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		_ = a.appManager.Manage("agent/guestbook")
 		a.mode = types.AgentModeManaged
 		a.addAppUpdateToQueue(app, app)
@@ -150,7 +150,7 @@ func Test_addAppDeletionToQueue(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	t.Run("Deletion event for managed application on autonomous agent", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		// App must be already managed for event to be generated
 		_ = a.appManager.Manage("agent/guestbook")
 		a.addAppDeletionToQueue(app)
@@ -159,7 +159,7 @@ func Test_addAppDeletionToQueue(t *testing.T) {
 		require.False(t, a.appManager.IsManaged("agent/guestbook"))
 	})
 	t.Run("Deletion event for managed application on managed agent", func(t *testing.T) {
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		a.mode = types.AgentModeManaged
 		defer func() {
 			a.mode = types.AgentModeAutonomous
@@ -176,7 +176,7 @@ func Test_addAppDeletionToQueue(t *testing.T) {
 		a.remote.SetClientID("agent")
 		a.mode = types.AgentModeAutonomous
 
-		app := &v1alpha1.Application{ObjectMeta: v1.ObjectMeta{Name: "guestbook", Namespace: "agent"}}
+		app := &v1alpha1.Application{Name: "guestbook", Namespace: "agent"}
 		// App must be already managed for event to be generated
 		a.addAppDeletionToQueue(app)
 		items := a.queues.SendQ(defaultQueueName)
@@ -192,12 +192,10 @@ func Test_addAppDeletionToQueue(t *testing.T) {
 
 		// Create an app with source UID annotation (from principal)
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "guestbook",
-				Namespace: "agent",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "uid-123",
-				},
+			Name:      "guestbook",
+			Namespace: "agent",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "uid-123",
 			},
 		}
 
@@ -223,12 +221,10 @@ func Test_addAppDeletionToQueue(t *testing.T) {
 
 		// Create an app with source UID annotation (from principal)
 		app := &v1alpha1.Application{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "guestbook",
-				Namespace: "agent",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "uid-123",
-				},
+			Name:      "guestbook",
+			Namespace: "agent",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "uid-123",
 			},
 		}
 
@@ -320,14 +316,14 @@ func Test_deleteNamespaceCallback(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("Delete queue with same name as namespace", func(t *testing.T) {
-		ns := &corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: "agent"}}
+		ns := &corev1.Namespace{Name: "agent"}
 		a.deleteNamespaceCallback(ns)
 		require.False(t, a.queues.HasQueuePair("agent"))
 		// Recreate queue so that following tests will work
 		a.queues.Create("agent")
 	})
 	t.Run("Unrelated namespace deletion", func(t *testing.T) {
-		ns := &corev1.Namespace{ObjectMeta: v1.ObjectMeta{Name: "argocd"}}
+		ns := &corev1.Namespace{Name: "argocd"}
 		a.deleteNamespaceCallback(ns)
 		require.True(t, a.queues.HasQueuePair("agent"))
 	})
@@ -339,7 +335,7 @@ func Test_addAppProjectCreationToQueue(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	t.Run("Add appProject in autonomous mode", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		a.addAppProjectCreationToQueue(appProject)
 		defer a.projectManager.ClearManaged()
 
@@ -356,7 +352,7 @@ func Test_addAppProjectCreationToQueue(t *testing.T) {
 	})
 
 	t.Run("Add appProject in managed mode", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		a.mode = types.AgentModeManaged
 		defer func() {
 			a.mode = types.AgentModeAutonomous
@@ -374,7 +370,7 @@ func Test_addAppProjectCreationToQueue(t *testing.T) {
 	t.Run("Add appProject that is already managed", func(t *testing.T) {
 		a.projectManager.Manage("test-project")
 		defer a.projectManager.ClearManaged()
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		a.addAppProjectCreationToQueue(appProject)
 
 		// Should not have an event in queue because it's already managed
@@ -388,7 +384,7 @@ func Test_addAppProjectCreationToQueue(t *testing.T) {
 	t.Run("Use the default queue irrespective of the Client ID", func(t *testing.T) {
 		defer a.projectManager.ClearManaged()
 		a.remote.SetClientID("notexisting")
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		a.addAppProjectCreationToQueue(appProject)
 
 		// Should have an event in queue
@@ -406,7 +402,7 @@ func Test_addAppProjectUpdateToQueue(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	t.Run("Update event for autonomous agent", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		// AppProject must be already managed for event to be generated
 		_ = a.projectManager.Manage("test-project")
 		a.mode = types.AgentModeAutonomous
@@ -419,7 +415,7 @@ func Test_addAppProjectUpdateToQueue(t *testing.T) {
 	})
 
 	t.Run("Update event for managed agent", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		// AppProject must be already managed for event to be generated
 		_ = a.projectManager.Manage("test-project")
 		a.mode = types.AgentModeManaged
@@ -434,7 +430,7 @@ func Test_addAppProjectUpdateToQueue(t *testing.T) {
 	})
 
 	t.Run("Update event for unmanaged appProject", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		a.addAppProjectUpdateToQueue(appProject, appProject)
 
 		// Should not have an event in queue for unmanaged appProject
@@ -443,11 +439,9 @@ func Test_addAppProjectUpdateToQueue(t *testing.T) {
 
 	t.Run("Ignore change for already seen resource version", func(t *testing.T) {
 		appProject := &v1alpha1.AppProject{
-			ObjectMeta: v1.ObjectMeta{
-				Name:            "test-project",
-				Namespace:       "agent",
-				ResourceVersion: "12345",
-			},
+			Name:            "test-project",
+			Namespace:       "agent",
+			ResourceVersion: "12345",
 		}
 		// AppProject must be already managed for the change to be checked
 		_ = a.projectManager.Manage("test-project")
@@ -464,7 +458,7 @@ func Test_addAppProjectUpdateToQueue(t *testing.T) {
 	})
 
 	t.Run("Handle missing default queue gracefully", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		// AppProject must be already managed for event to be generated
 		_ = a.projectManager.Manage("test-project")
 		defer a.projectManager.Unmanage("test-project")
@@ -488,7 +482,7 @@ func Test_addAppProjectDeletionToQueue(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	t.Run("Deletion event for managed appProject on autonomous agent", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		// AppProject must be already managed for proper cleanup
 		_ = a.projectManager.Manage("test-project")
 		a.addAppProjectDeletionToQueue(appProject)
@@ -499,7 +493,7 @@ func Test_addAppProjectDeletionToQueue(t *testing.T) {
 	})
 
 	t.Run("Deletion event for managed appProject on managed agent", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		a.mode = types.AgentModeManaged
 		defer func() {
 			a.mode = types.AgentModeAutonomous
@@ -515,7 +509,7 @@ func Test_addAppProjectDeletionToQueue(t *testing.T) {
 	})
 
 	t.Run("Deletion event for unmanaged appProject", func(t *testing.T) {
-		appProject := &v1alpha1.AppProject{ObjectMeta: v1.ObjectMeta{Name: "test-project", Namespace: "agent"}}
+		appProject := &v1alpha1.AppProject{Name: "test-project", Namespace: "agent"}
 		// AppProject is not managed, but deletion should proceed anyways
 		a.addAppProjectDeletionToQueue(appProject)
 
@@ -574,10 +568,8 @@ func Test_handleRepositoryCreation(t *testing.T) {
 
 	t.Run("Skip repository event in autonomous mode", func(t *testing.T) {
 		repo := &corev1.Secret{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-repo",
-				Namespace: "argocd",
-			},
+			Name:      "test-repo",
+			Namespace: "argocd",
 		}
 
 		// Set to autonomous mode
@@ -596,10 +588,8 @@ func Test_handleRepositoryCreation(t *testing.T) {
 
 	t.Run("Skip already managed repository in managed mode", func(t *testing.T) {
 		repo := &corev1.Secret{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "existing-repo",
-				Namespace: "argocd",
-			},
+			Name:      "existing-repo",
+			Namespace: "argocd",
 		}
 
 		// Set to managed mode
@@ -619,10 +609,8 @@ func Test_handleRepositoryCreation(t *testing.T) {
 
 	t.Run("Successfully handle new repository in managed mode", func(t *testing.T) {
 		repo := &corev1.Secret{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "new-repo",
-				Namespace: "argocd",
-			},
+			Name:      "new-repo",
+			Namespace: "argocd",
 		}
 
 		// Set to managed mode
@@ -644,19 +632,15 @@ func Test_handleRepositoryUpdate(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	oldRepo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "test-repo",
-			Namespace:       "argocd",
-			ResourceVersion: "1",
-		},
+		Name:            "test-repo",
+		Namespace:       "argocd",
+		ResourceVersion: "1",
 	}
 
 	newRepo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "test-repo",
-			Namespace:       "argocd",
-			ResourceVersion: "2",
-		},
+		Name:            "test-repo",
+		Namespace:       "argocd",
+		ResourceVersion: "2",
 	}
 
 	t.Run("Skip repository update in autonomous mode", func(t *testing.T) {
@@ -728,10 +712,8 @@ func Test_handleRepositoryDeletion(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	repo := &corev1.Secret{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "test-repo",
-			Namespace: "argocd",
-		},
+		Name:      "test-repo",
+		Namespace: "argocd",
 	}
 
 	t.Run("Skip repository deletion in autonomous mode", func(t *testing.T) {
@@ -779,19 +761,17 @@ func Test_handleRepositoryDeletion(t *testing.T) {
 		defer func() { a.repoManager = oldRepoManager }()
 
 		deleted := &corev1.Secret{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-repo",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "source-uid",
-				},
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "external-secrets.io/v1",
-						Kind:       "ExternalSecret",
-						Name:       "test-repo",
-						UID:        "owner-uid",
-					},
+			Name:      "test-repo",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "source-uid",
+			},
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "external-secrets.io/v1",
+					Kind:       "ExternalSecret",
+					Name:       "test-repo",
+					UID:        "owner-uid",
 				},
 			},
 		}
@@ -818,19 +798,17 @@ func Test_handleRepositoryDeletion(t *testing.T) {
 		defer func() { a.repoManager = oldRepoManager }()
 
 		deleted := &corev1.Secret{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "test-repo",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: "source-uid",
-				},
-				OwnerReferences: []v1.OwnerReference{
-					{
-						APIVersion: "external-secrets.io/v1",
-						Kind:       "ExternalSecret",
-						Name:       "test-repo",
-						UID:        "owner-uid",
-					},
+			Name:      "test-repo",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: "source-uid",
+			},
+			OwnerReferences: []v1.OwnerReference{
+				{
+					APIVersion: "external-secrets.io/v1",
+					Kind:       "ExternalSecret",
+					Name:       "test-repo",
+					UID:        "owner-uid",
 				},
 			},
 		}
@@ -854,10 +832,8 @@ func Test_handleGPGKeyCreation(t *testing.T) {
 
 	t.Run("Skip GPG key event in autonomous mode", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
 		}
 
 		a.mode = types.AgentModeAutonomous
@@ -874,10 +850,8 @@ func Test_handleGPGKeyCreation(t *testing.T) {
 
 	t.Run("Skip already managed GPG key in managed mode", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-			},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
 		}
 
 		a.mode = types.AgentModeManaged
@@ -895,10 +869,8 @@ func Test_handleGPGKeyCreation(t *testing.T) {
 
 	t.Run("Successfully handle new GPG key in managed mode", func(t *testing.T) {
 		cm := &corev1.ConfigMap{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "new-gpg-keys-cm",
-				Namespace: "argocd",
-			},
+			Name:      "new-gpg-keys-cm",
+			Namespace: "argocd",
 		}
 
 		a.mode = types.AgentModeManaged
@@ -918,19 +890,15 @@ func Test_handleGPGKeyUpdate(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	oldCM := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "argocd-gpg-keys-cm",
-			Namespace:       "argocd",
-			ResourceVersion: "1",
-		},
+		Name:            "argocd-gpg-keys-cm",
+		Namespace:       "argocd",
+		ResourceVersion: "1",
 	}
 
 	newCM := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{
-			Name:            "argocd-gpg-keys-cm",
-			Namespace:       "argocd",
-			ResourceVersion: "2",
-		},
+		Name:            "argocd-gpg-keys-cm",
+		Namespace:       "argocd",
+		ResourceVersion: "2",
 	}
 
 	t.Run("Skip GPG key update in autonomous mode", func(t *testing.T) {
@@ -998,12 +966,10 @@ func Test_handleGPGKeyUpdate(t *testing.T) {
 
 		sourceUID := k8stypes.UID("test-source-uid")
 		existingCM := &corev1.ConfigMap{
-			ObjectMeta: v1.ObjectMeta{
-				Name:      "argocd-gpg-keys-cm",
-				Namespace: "argocd",
-				Annotations: map[string]string{
-					manager.SourceUIDAnnotation: string(sourceUID),
-				},
+			Name:      "argocd-gpg-keys-cm",
+			Namespace: "argocd",
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: string(sourceUID),
 			},
 			Data: originalData,
 		}
@@ -1039,10 +1005,8 @@ func Test_handleGPGKeyDeletion(t *testing.T) {
 	a.emitter = event.NewEventSource("principal")
 
 	cm := &corev1.ConfigMap{
-		ObjectMeta: v1.ObjectMeta{
-			Name:      "argocd-gpg-keys-cm",
-			Namespace: "argocd",
-		},
+		Name:      "argocd-gpg-keys-cm",
+		Namespace: "argocd",
 	}
 
 	t.Run("Skip GPG key deletion in autonomous mode", func(t *testing.T) {

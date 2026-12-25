@@ -215,7 +215,7 @@ func (suite *BaseSuite) setupDestinationBasedMapping() {
 
 	// Create the agent-test namespace on the principal so Application CRs can be
 	// placed there.
-	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: DestMappingAppNamespace}}
+	ns := &corev1.Namespace{Name: DestMappingAppNamespace}
 	if createErr := suite.PrincipalClient.Create(suite.Ctx, ns, metav1.CreateOptions{}); createErr != nil {
 		if !errors.IsAlreadyExists(createErr) {
 			requires.NoError(createErr)
@@ -225,7 +225,7 @@ func (suite *BaseSuite) setupDestinationBasedMapping() {
 	// Also create the namespace on the managed agent so that tests which
 	// directly create Application CRs on the agent (e.g. adoption tests)
 	// can do so before the agent's auto-create logic kicks in.
-	agentNs := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: DestMappingAppNamespace}}
+	agentNs := &corev1.Namespace{Name: DestMappingAppNamespace}
 	if createErr := suite.ManagedAgentClient.Create(suite.Ctx, agentNs, metav1.CreateOptions{}); createErr != nil {
 		if !errors.IsAlreadyExists(createErr) {
 			requires.NoError(createErr)
@@ -234,10 +234,8 @@ func (suite *BaseSuite) setupDestinationBasedMapping() {
 
 	// Update the principal's default AppProject to allow apps in any source namespace.
 	defaultAppProject := &argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "default",
-			Namespace: PrincipalNamespace,
-		},
+		Name:      "default",
+		Namespace: PrincipalNamespace,
 	}
 	err = EnsureUpdate(suite.Ctx, suite.PrincipalClient, defaultAppProject, func(obj KubeObject) {
 		appProject := obj.(*argoapp.AppProject)
@@ -261,10 +259,8 @@ func (suite *BaseSuite) setupDestinationBasedMapping() {
 	// This ConfigMap is local Argo CD configuration and is not synced by
 	// the agent, so a direct update is safe.
 	acm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-cmd-params-cm",
-			Namespace: ManagedAgentNamespace,
-		},
+		Name:      "argocd-cmd-params-cm",
+		Namespace: ManagedAgentNamespace,
 	}
 	err = EnsureUpdate(suite.Ctx, suite.ManagedAgentClient, acm, func(obj KubeObject) {
 		configMap := obj.(*corev1.ConfigMap)
@@ -673,21 +669,21 @@ func CleanUp(ctx context.Context, principalClient KubeClient, managedAgentClient
 	}
 
 	// Delete GPG keys ConfigMap from the principal
-	gpgKeysCM := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: common.ArgoCDGPGKeysConfigMapName, Namespace: PrincipalNamespace}}
+	gpgKeysCM := &corev1.ConfigMap{Name: common.ArgoCDGPGKeysConfigMapName, Namespace: PrincipalNamespace}
 	err = EnsureDeletion(ctx, principalClient, gpgKeysCM)
 	if err != nil {
 		return err
 	}
 
 	// Wait for the GPG keys ConfigMap to be deleted from the managed agent
-	gpgKeysCM = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: common.ArgoCDGPGKeysConfigMapName, Namespace: ManagedAgentNamespace}}
+	gpgKeysCM = &corev1.ConfigMap{Name: common.ArgoCDGPGKeysConfigMapName, Namespace: ManagedAgentNamespace}
 	err = WaitForDeletion(ctx, managedAgentClient, gpgKeysCM, "managed agent")
 	if err != nil {
 		return err
 	}
 
 	// Delete GPG keys ConfigMap from the autonomous agent
-	gpgKeysCM = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: common.ArgoCDGPGKeysConfigMapName, Namespace: AutonomousAgentNamespace}}
+	gpgKeysCM = &corev1.ConfigMap{Name: common.ArgoCDGPGKeysConfigMapName, Namespace: AutonomousAgentNamespace}
 	err = EnsureDeletion(ctx, autonomousAgentClient, gpgKeysCM)
 	if err != nil {
 		return err
@@ -740,7 +736,7 @@ func CleanUp(ctx context.Context, principalClient KubeClient, managedAgentClient
 	}
 
 	// Delete any left over namespaces
-	ns := corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "guestbook"}}
+	ns := corev1.Namespace{Name: "guestbook"}
 	err = EnsureDeletion(ctx, managedAgentClient, &ns)
 	if err != nil {
 		return err

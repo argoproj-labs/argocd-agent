@@ -29,7 +29,6 @@ import (
 	"github.com/wI2L/jsondiff"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 )
@@ -167,22 +166,18 @@ func (m *RepositoryManager) UpdateManagedRepository(ctx context.Context, incomin
 		}
 
 		target := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Annotations:     incoming.Annotations,
-				Labels:          incoming.Labels,
-				Finalizers:      incoming.Finalizers,
-				OwnerReferences: incoming.OwnerReferences,
-			},
-			Data: incoming.Data,
+			Annotations:     incoming.Annotations,
+			Labels:          incoming.Labels,
+			Finalizers:      incoming.Finalizers,
+			OwnerReferences: incoming.OwnerReferences,
+			Data:            incoming.Data,
 		}
 		source := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Annotations:     existing.Annotations,
-				Labels:          existing.Labels,
-				Finalizers:      existing.Finalizers,
-				OwnerReferences: existing.OwnerReferences,
-			},
-			Data: existing.Data,
+			Annotations:     existing.Annotations,
+			Labels:          existing.Labels,
+			Finalizers:      existing.Finalizers,
+			OwnerReferences: existing.OwnerReferences,
+			Data:            existing.Data,
 		}
 		patch, err := jsondiff.Compare(source, target)
 		if err != nil {

@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	v1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func Test_onClusterAdded(t *testing.T) {
@@ -20,11 +19,9 @@ func Test_onClusterAdded(t *testing.T) {
 		m, err := NewManager(context.TODO(), "argocd", "", "", cacheutil.RedisCompressionGZip, kube.NewFakeKubeClient("argocd"), nil)
 		require.NoError(t, err)
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
 		}
 		m.onClusterAdded(s)
@@ -34,11 +31,9 @@ func Test_onClusterAdded(t *testing.T) {
 		m, err := NewManager(context.TODO(), "argocd", "", "", "", kube.NewFakeKubeClient("argocd"), nil)
 		require.NoError(t, err)
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
 			Data: map[string][]byte{
 				"config": []byte("invalid json"),
@@ -51,10 +46,8 @@ func Test_onClusterAdded(t *testing.T) {
 		m, err := NewManager(context.TODO(), "argocd", "", "", cacheutil.RedisCompressionGZip, kube.NewFakeKubeClient("argocd"), nil)
 		require.NoError(t, err)
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
-				},
+			Labels: map[string]string{
+				common.LabelKeySecretType: common.LabelValueSecretTypeCluster,
 			},
 		}
 		m.onClusterAdded(s)
@@ -68,11 +61,9 @@ func Test_onClusterAdded(t *testing.T) {
 		m, err := NewManager(context.TODO(), "argocd", "", "", cacheutil.RedisCompressionGZip, kube.NewFakeKubeClient("argocd"), nil)
 		require.NoError(t, err)
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
 		}
 		m.mapCluster("agent", &v1alpha1.Cluster{})
@@ -93,11 +84,9 @@ func Test_onClusterAdded_InvokesCallback(t *testing.T) {
 		})
 
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
 		}
 		m.onClusterAdded(s)
@@ -115,11 +104,9 @@ func Test_onClusterAdded_InvokesCallback(t *testing.T) {
 		})
 
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
 			Data: map[string][]byte{
 				"config": []byte("invalid json"),
@@ -134,11 +121,9 @@ func Test_onClusterAdded_InvokesCallback(t *testing.T) {
 		require.NoError(t, err)
 
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
 		}
 		assert.NotPanics(t, func() {
@@ -151,22 +136,18 @@ func Test_onClusterAdded_InvokesCallback(t *testing.T) {
 func Test_onClusterUpdated(t *testing.T) {
 	t.Run("Successfully remap a cluster to another agent", func(t *testing.T) {
 		old := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
-				Name: "cluster",
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
+			Name: "cluster",
 		}
 		new := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent2",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
-				Name: "cluster",
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent2",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
+			Name: "cluster",
 		}
 		m, err := NewManager(context.TODO(), "argocd", "", "", cacheutil.RedisCompressionGZip, kube.NewFakeKubeClient("argocd"), nil)
 		require.NoError(t, err)
@@ -178,27 +159,23 @@ func Test_onClusterUpdated(t *testing.T) {
 	})
 	t.Run("Secret is malformed", func(t *testing.T) {
 		old := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
-				Name:      "cluster1",
-				Namespace: "argocd",
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
+			Name:      "cluster1",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"name": []byte("cluster1"),
 			},
 		}
 		new := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
-				Name:      "cluster1",
-				Namespace: "argocd",
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
+			Name:      "cluster1",
+			Namespace: "argocd",
 			Data: map[string][]byte{
 				"name": []byte("cluster2"),
 			},
@@ -223,22 +200,18 @@ func Test_onClusterUpdated(t *testing.T) {
 
 	t.Run("Can't remap to an agent that has a mapping already", func(t *testing.T) {
 		old := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
-				Name: "cluster1",
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
+			Name: "cluster1",
 		}
 		new := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent2",
-					common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
-				},
-				Name: "cluster2",
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent2",
+				common.LabelKeySecretType:   common.LabelValueSecretTypeCluster,
 			},
+			Name: "cluster2",
 		}
 		m, err := NewManager(context.TODO(), "argocd", "", "", cacheutil.RedisCompressionGZip, kube.NewFakeKubeClient("argocd"), nil)
 		require.NoError(t, err)
@@ -266,10 +239,8 @@ func Test_onClusterDeleted(t *testing.T) {
 		})
 
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
 			},
 		}
 		m.onClusterDeleted(s)
@@ -287,10 +258,8 @@ func Test_onClusterDeleted(t *testing.T) {
 		})
 
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "nonexistent",
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "nonexistent",
 			},
 		}
 		m.onClusterDeleted(s)
@@ -303,10 +272,8 @@ func Test_onClusterDeleted(t *testing.T) {
 		m.mapCluster("agent1", &v1alpha1.Cluster{Name: "cluster1"})
 
 		s := &v1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Labels: map[string]string{
-					LabelKeyClusterAgentMapping: "agent1",
-				},
+			Labels: map[string]string{
+				LabelKeyClusterAgentMapping: "agent1",
 			},
 		}
 		assert.NotPanics(t, func() {

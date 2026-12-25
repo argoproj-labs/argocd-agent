@@ -215,11 +215,9 @@ func (suite *BlocklistTestSuite) saveBlocklistConfigMap(fingerprints []string) {
 	err := suite.PrincipalClient.Get(suite.Ctx, key, cm, metav1.GetOptions{})
 	if errors.IsNotFound(err) {
 		cm = &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      config.ConfigMapNameTLSBlocklist,
-				Namespace: fixture.PrincipalNamespace,
-			},
-			Data: cmData,
+			Name:      config.ConfigMapNameTLSBlocklist,
+			Namespace: fixture.PrincipalNamespace,
+			Data:      cmData,
 		}
 		suite.Require().NoError(suite.PrincipalClient.Create(suite.Ctx, cm, metav1.CreateOptions{}))
 		return
@@ -234,10 +232,8 @@ func (suite *BlocklistTestSuite) saveBlocklistConfigMap(fingerprints []string) {
 // cluster to clean up after tests.
 func (suite *BlocklistTestSuite) deleteBlocklistConfigMap() {
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      config.ConfigMapNameTLSBlocklist,
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      config.ConfigMapNameTLSBlocklist,
+		Namespace: fixture.PrincipalNamespace,
 	}
 	err := suite.PrincipalClient.Delete(suite.Ctx, cm, metav1.DeleteOptions{})
 	if err != nil && !errors.IsNotFound(err) {

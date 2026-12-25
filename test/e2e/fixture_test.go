@@ -54,18 +54,14 @@ func (suite *FixtureTestSuite) SetupSuite() {
 	requires.NoError(err)
 
 	namespace := corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-argocd-agent",
-		},
+		Name: "test-argocd-agent",
 	}
 	err = kclient.Create(ctx, &namespace, metav1.CreateOptions{})
 	requires.NoError(err)
 
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "guestbook",
+		Namespace: "test-argocd-agent",
 		Spec: argoapp.ApplicationSpec{
 			Source: &argoapp.ApplicationSource{
 				RepoURL:        "https://github.com/argoproj/argocd-example-apps",
@@ -82,10 +78,8 @@ func (suite *FixtureTestSuite) SetupSuite() {
 	requires.NoError(err)
 
 	app = argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook1",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "guestbook1",
+		Namespace: "test-argocd-agent",
 		Spec: argoapp.ApplicationSpec{
 			Source: &argoapp.ApplicationSource{
 				RepoURL:        "https://github.com/argoproj/argocd-example-apps",
@@ -102,10 +96,8 @@ func (suite *FixtureTestSuite) SetupSuite() {
 	requires.NoError(err)
 
 	app = argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook2",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "guestbook2",
+		Namespace: "test-argocd-agent",
 		Spec: argoapp.ApplicationSpec{
 			Source: &argoapp.ApplicationSource{
 				RepoURL:        "https://github.com/argoproj/argocd-example-apps",
@@ -133,36 +125,28 @@ func (suite *FixtureTestSuite) TearDownSuite() {
 	requires.NoError(err)
 
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "guestbook",
+		Namespace: "test-argocd-agent",
 	}
 	err = kclient.Delete(ctx, &app, metav1.DeleteOptions{})
 	requires.NoError(err)
 
 	app = argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook1",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "guestbook1",
+		Namespace: "test-argocd-agent",
 	}
 	err = kclient.Delete(ctx, &app, metav1.DeleteOptions{})
 	requires.NoError(err)
 
 	app = argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "guestbook2",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "guestbook2",
+		Namespace: "test-argocd-agent",
 	}
 	err = kclient.Delete(ctx, &app, metav1.DeleteOptions{})
 	requires.NoError(err)
 
 	namespace := corev1.Namespace{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-argocd-agent",
-		},
+		Name: "test-argocd-agent",
 	}
 	err = kclient.Delete(ctx, &namespace, metav1.DeleteOptions{})
 	requires.NoError(err)
@@ -332,10 +316,8 @@ func (suite *FixtureTestSuite) Test_Create_Get_Delete_Application() {
 	requires.NoError(err)
 
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "foo",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "foo",
+		Namespace: "test-argocd-agent",
 		Spec: argoapp.ApplicationSpec{
 			Destination: argoapp.ApplicationDestination{
 				Server:    "https://kubernetes.default.svc",
@@ -358,10 +340,8 @@ func (suite *FixtureTestSuite) Test_Create_Get_Delete_Application() {
 	requires.NotEmpty(app.UID)
 
 	app = argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "foo",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "foo",
+		Namespace: "test-argocd-agent",
 	}
 	err = kclient.Delete(ctx, &app, metav1.DeleteOptions{})
 	requires.NoError(err)
@@ -384,10 +364,8 @@ func (suite *FixtureTestSuite) Test_Update_Application() {
 	requires.NoError(err)
 
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "foo",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "foo",
+		Namespace: "test-argocd-agent",
 		Spec: argoapp.ApplicationSpec{
 			Source: &argoapp.ApplicationSource{
 				RepoURL:        "https://github.com/argoproj/argocd-example-apps",
@@ -455,10 +433,8 @@ func (suite *FixtureTestSuite) Test_Patch_Application() {
 	requires.NoError(err)
 
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "foo",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "foo",
+		Namespace: "test-argocd-agent",
 		Spec: argoapp.ApplicationSpec{
 			Source: &argoapp.ApplicationSource{
 				RepoURL:        "https://github.com/argoproj/argocd-example-apps",
@@ -479,10 +455,8 @@ func (suite *FixtureTestSuite) Test_Patch_Application() {
 	requires.NotEmpty(app.UID)
 
 	app = argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "foo",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "foo",
+		Namespace: "test-argocd-agent",
 	}
 	err = kclient.Patch(ctx, &app, []any{
 		map[string]any{
@@ -515,10 +489,8 @@ func (suite *FixtureTestSuite) Test_SyncApplication() {
 	requires.NoError(err)
 
 	app := argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "foo",
-			Namespace: "test-argocd-agent",
-		},
+		Name:      "foo",
+		Namespace: "test-argocd-agent",
 		Spec: argoapp.ApplicationSpec{
 			Source: &argoapp.ApplicationSource{
 				RepoURL:        "https://github.com/argoproj/argocd-example-apps",

@@ -52,8 +52,8 @@ import (
 func mustCreateTLSSecret(t *testing.T, client kubernetes.Interface, ns, name, certPEM, keyPEM string) {
 	t.Helper()
 	_, err := client.CoreV1().Secrets(ns).Create(context.TODO(), &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-		Type:       corev1.SecretTypeTLS,
+		Name: name, Namespace: ns,
+		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": []byte(certPEM),
 			"tls.key": []byte(keyPEM),
@@ -104,8 +104,8 @@ func createCertSignedByDifferentCA(t *testing.T, name string, ips []string, dns 
 	// Create a fake client to parse the CA
 	cl := fake.NewSimpleClientset()
 	_, err = cl.CoreV1().Secrets("default").Create(context.TODO(), &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "temp-ca", Namespace: "default"},
-		Type:       corev1.SecretTypeTLS,
+		Name: "temp-ca", Namespace: "default",
+		Type: corev1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.crt": []byte(differentCAPEM),
 			"tls.key": []byte(differentCAKeyPEM),
@@ -194,20 +194,16 @@ func createFakeApp() *unstructured.Unstructured {
 // Helper to create a fake cluster secret with some options
 func createFakeSecret(name, server string) *corev1.Secret {
 	return &corev1.Secret{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "v1",
-			Kind:       "Secret",
+		APIVersion: "v1",
+		Kind:       "Secret",
+		Name:       name,
+		Namespace:  "argocd",
+		Labels: map[string]string{
+			"argocd-agent.argoproj-labs.io/agent-name": name,
+			"argocd.argoproj.io/secret-type":           "cluster",
 		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "argocd",
-			Labels: map[string]string{
-				"argocd-agent.argoproj-labs.io/agent-name": name,
-				"argocd.argoproj.io/secret-type":           "cluster",
-			},
-			Annotations: map[string]string{
-				"managed-by": "argocd-agent",
-			},
+		Annotations: map[string]string{
+			"managed-by": "argocd-agent",
 		},
 		Type: corev1.SecretTypeOpaque,
 		Data: map[string][]byte{
@@ -221,10 +217,8 @@ func createFakeSecret(name, server string) *corev1.Secret {
 // Helper to create a fake network policy
 func createFakeNetworkPolicy(component string) *networkingv1.NetworkPolicy {
 	return &networkingv1.NetworkPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "argocd-redis-network-policy",
-			Namespace: "argocd",
-		},
+		Name:      "argocd-redis-network-policy",
+		Namespace: "argocd",
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: metav1.LabelSelector{
 				MatchLabels: map[string]string{
@@ -268,43 +262,35 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		networkPolicy := createFakeNetworkPolicy("principal")
 		repoServerDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-repo-server",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "repo-server",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-repo-server",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "repo-server",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		serverDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-server",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "server",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-server",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "server",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		redisDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-redis",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "redis",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-redis",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "redis",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		dexServerDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-dex-server",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "dex-server",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-dex-server",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "dex-server",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 
@@ -321,7 +307,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create namespace
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -362,8 +348,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		block := &pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}
 		jwtPem := pem.EncodeToMemory(block)
 		_, err = cl.CoreV1().Secrets(principalNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameJWT, Namespace: principalNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameJWT, Namespace: principalNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"jwt.key": jwtPem,
 			},
@@ -372,8 +358,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap to indicate cluster-scoped mode (no application.namespaces key)
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -406,14 +392,14 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -447,7 +433,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -458,8 +444,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -493,7 +479,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -512,8 +498,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -547,7 +533,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -570,8 +556,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -605,7 +591,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -625,8 +611,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -659,7 +645,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -684,8 +670,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -718,13 +704,13 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
 		// Create argocd-cm ConfigMap with application.namespaces set (namespaced mode)
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
+			Name: "argocd-cm", Namespace: principalNS,
 			Data: map[string]string{
 				"application.namespaces": "default,argocd", // Namespaced mode
 			},
@@ -760,7 +746,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -789,8 +775,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		block := &pem.Block{Type: "PRIVATE KEY", Bytes: ecdsaPKCS8}
 		jwtPem := pem.EncodeToMemory(block)
 		_, err = cl.CoreV1().Secrets(principalNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameJWT, Namespace: principalNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameJWT, Namespace: principalNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"jwt.key": jwtPem,
 			},
@@ -799,8 +785,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -834,7 +820,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create namespace")
 
@@ -864,8 +850,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		block := &pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}
 		jwtPem := pem.EncodeToMemory(block)
 		_, err = cl.CoreV1().Secrets(principalNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameJWT, Namespace: principalNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameJWT, Namespace: principalNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"jwt.key": jwtPem,
 			},
@@ -874,8 +860,8 @@ func TestCheckConfigPrincipal(t *testing.T) {
 
 		// Create argocd-cm ConfigMap
 		_, err = cl.CoreV1().ConfigMaps(principalNS).Create(context.TODO(), &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: "argocd-cm", Namespace: principalNS},
-			Data:       map[string]string{},
+			Name: "argocd-cm", Namespace: principalNS,
+			Data: map[string]string{},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "create argocd-cm configmap")
 
@@ -933,7 +919,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		}, app)
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "error creating namespace")
 
@@ -971,7 +957,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "error creating namespace")
 
@@ -1019,7 +1005,7 @@ func TestCheckConfigPrincipal(t *testing.T) {
 		})
 
 		_, err := cl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "error creating namespace")
 
@@ -1052,33 +1038,27 @@ func TestCheckConfigAgent(t *testing.T) {
 		principalNetPolicy := createFakeNetworkPolicy("principal")
 
 		repoServerDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-repo-server",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "repo-server",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-repo-server",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "repo-server",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		redisDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-redis",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "redis",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-redis",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "redis",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		appControllerSet := &appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-application-controller",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "application-controller",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-application-controller",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "application-controller",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 
@@ -1122,7 +1102,7 @@ func TestCheckConfigAgent(t *testing.T) {
 		mustCreateTLSSecret(t, agentCl, agentNS, config.SecretNameAgentClientCert, cCert, cKey)
 
 		// Ensure matching namespace exists on principal
-		_, err = principalCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: agentName}}, metav1.CreateOptions{})
+		_, err = principalCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{Name: agentName}, metav1.CreateOptions{})
 		require.NoError(t, err, "create ns")
 
 		tests := []struct {
@@ -1157,9 +1137,9 @@ func TestCheckConfigAgent(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				secret := &corev1.Secret{
-					ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameAgentCA, Namespace: agentNS},
-					Type:       corev1.SecretTypeOpaque,
-					Data:       tt.data,
+					Name: config.SecretNameAgentCA, Namespace: agentNS,
+					Type: corev1.SecretTypeOpaque,
+					Data: tt.data,
 				}
 				_, err := agentCl.CoreV1().Secrets(agentNS).Create(t.Context(), secret, metav1.CreateOptions{})
 				require.NoError(t, err)
@@ -1261,8 +1241,8 @@ func TestCheckConfigAgent(t *testing.T) {
 
 		// Create agent CA secret
 		_, err = agentCl.CoreV1().Secrets(agentNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameAgentCA, Namespace: agentNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameAgentCA, Namespace: agentNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"ca.crt": []byte(caCertPEM),
 			},
@@ -1325,8 +1305,8 @@ func TestCheckConfigAgent(t *testing.T) {
 
 		// Create agent CA secret
 		_, err = agentCl.CoreV1().Secrets(agentNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameAgentCA, Namespace: agentNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameAgentCA, Namespace: agentNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"ca.crt": []byte(caCertPEM),
 			},
@@ -1379,8 +1359,8 @@ func TestCheckConfigAgent(t *testing.T) {
 
 		// Create agent CA secret
 		_, err = agentCl.CoreV1().Secrets(agentNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameAgentCA, Namespace: agentNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameAgentCA, Namespace: agentNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"ca.crt": []byte(caCertPEM),
 			},
@@ -1441,8 +1421,8 @@ func TestCheckConfigAgent(t *testing.T) {
 
 		// Create agent CA secret (with principal CA)
 		_, err = agentCl.CoreV1().Secrets(agentNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameAgentCA, Namespace: agentNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameAgentCA, Namespace: agentNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"ca.crt": []byte(caCertPEM),
 			},
@@ -1455,7 +1435,7 @@ func TestCheckConfigAgent(t *testing.T) {
 		mustCreateTLSSecret(t, agentCl, agentNS, config.SecretNameAgentClientCert, wrongCertPEM, wrongKeyPEM)
 
 		// Create namespace on principal
-		_, err = principalCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: agentName}}, metav1.CreateOptions{})
+		_, err = principalCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{Name: agentName}, metav1.CreateOptions{})
 		require.NoError(t, err, "create ns")
 
 		res := RunAgentChecks(context.TODO(), agentKubeClient, agentNS, principalKubeClient, principalNS)
@@ -1503,8 +1483,8 @@ func TestCheckConfigAgent(t *testing.T) {
 
 		// Create agent CA secret
 		_, err = agentCl.CoreV1().Secrets(agentNS).Create(context.TODO(), &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: config.SecretNameAgentCA, Namespace: agentNS},
-			Type:       corev1.SecretTypeOpaque,
+			Name: config.SecretNameAgentCA, Namespace: agentNS,
+			Type: corev1.SecretTypeOpaque,
 			Data: map[string][]byte{
 				"ca.crt": []byte(caCertPEM),
 			},
@@ -1549,12 +1529,12 @@ func TestCheckConfigCombined(t *testing.T) {
 		agentDynCl := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{{Group: "argoproj.io", Version: "v1beta1", Resource: "argocds"}: "ArgoCDList"})
 
 		_, err := principalCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "error creating namespace")
 
 		_, err = agentCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "error creating namespace")
 
@@ -1596,53 +1576,43 @@ func TestCheckConfigCombined(t *testing.T) {
 		agentNS := "argocd"
 
 		repoServerDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-repo-server",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "repo-server",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-repo-server",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "repo-server",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		appControllerSet := &appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-application-controller",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "application-controller",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-application-controller",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "application-controller",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		appSetControllerDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-applicationset-controller",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "applicationset-controller",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-applicationset-controller",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "applicationset-controller",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		serverDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-server",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "server",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-server",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "server",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 		dexServerDeployment := &appsv1.Deployment{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "argocd-dex-server",
-				Namespace: "argocd",
-				Labels: map[string]string{
-					"app.kubernetes.io/component": "dex-server",
-					"app.kubernetes.io/part-of":   "argocd",
-				},
+			Name:      "argocd-dex-server",
+			Namespace: "argocd",
+			Labels: map[string]string{
+				"app.kubernetes.io/component": "dex-server",
+				"app.kubernetes.io/part-of":   "argocd",
 			},
 		}
 
@@ -1658,12 +1628,12 @@ func TestCheckConfigCombined(t *testing.T) {
 		agentDynCl := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{{Group: "argoproj.io", Version: "v1beta1", Resource: "argocds"}: "ArgoCDList"})
 
 		_, err := principalCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "error creating namespace")
 
 		_, err = agentCl.CoreV1().Namespaces().Create(context.TODO(), &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{Name: principalNS},
+			Name: principalNS,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err, "error creating namespace")
 
@@ -1773,9 +1743,9 @@ func TestX509FromTLSSecret(t *testing.T) {
 	t.Run("Empty secret returns error", func(t *testing.T) {
 		c := fake.NewSimpleClientset()
 		_, err := c.CoreV1().Secrets("default").Create(ctx, &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "empty", Namespace: "default"},
-			Type:       corev1.SecretTypeTLS,
-			Data:       map[string][]byte{"tls.crt": {}, "tls.key": {}},
+			Name: "empty", Namespace: "default",
+			Type: corev1.SecretTypeTLS,
+			Data: map[string][]byte{"tls.crt": {}, "tls.key": {}},
 		}, metav1.CreateOptions{})
 		require.NoError(t, err)
 		_, err = x509FromTLSSecret(ctx, c, "default", "empty")

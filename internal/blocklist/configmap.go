@@ -63,11 +63,9 @@ func SaveToConfigMap(ctx context.Context, client kubernetes.Interface, namespace
 			return fmt.Errorf("failed to get blocklist ConfigMap: %w", err)
 		}
 		cm = &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      config.ConfigMapNameTLSBlocklist,
-				Namespace: namespace,
-			},
-			Data: cmData,
+			Name:      config.ConfigMapNameTLSBlocklist,
+			Namespace: namespace,
+			Data:      cmData,
 		}
 		if _, err := client.CoreV1().ConfigMaps(namespace).Create(ctx, cm, metav1.CreateOptions{}); err != nil {
 			return fmt.Errorf("failed to create blocklist ConfigMap: %w", err)

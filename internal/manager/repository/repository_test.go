@@ -39,12 +39,10 @@ const testNamespace = "argocd"
 
 func newTestRepository(name string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: testNamespace,
-			UID:       types.UID(name + "-uid"),
-		},
-		Data: map[string][]byte{"url": []byte("https://github.com/example/repo.git")},
+		Name:      name,
+		Namespace: testNamespace,
+		UID:       types.UID(name + "-uid"),
+		Data:      map[string][]byte{"url": []byte("https://github.com/example/repo.git")},
 	}
 }
 
@@ -61,12 +59,10 @@ func newExistingRepository() *corev1.Secret {
 
 func Test_CompareSourceUIDForRepository(t *testing.T) {
 	oldRepository := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-repo",
-			Namespace: "argocd",
-			Annotations: map[string]string{
-				manager.SourceUIDAnnotation: "old_uid",
-			},
+		Name:      "test-repo",
+		Namespace: "argocd",
+		Annotations: map[string]string{
+			manager.SourceUIDAnnotation: "old_uid",
 		},
 		Data: map[string][]byte{
 			"project": []byte("test-project"),
@@ -156,11 +152,9 @@ func Test_CompareSourceUIDForRepository(t *testing.T) {
 func Test_RepositoryManagerCreate(t *testing.T) {
 	t.Run("Create a repository that already exists", func(t *testing.T) {
 		repo := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-repo",
-				Namespace: "argocd",
-				UID:       "test-uid",
-			},
+			Name:      "test-repo",
+			Namespace: "argocd",
+			UID:       "test-uid",
 			Data: map[string][]byte{
 				"project": []byte("test-project"),
 				"url":     []byte("https://github.com/example/repo.git"),
@@ -183,11 +177,9 @@ func Test_RepositoryManagerCreate(t *testing.T) {
 
 	t.Run("Create a new repository successfully", func(t *testing.T) {
 		repo := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test-repo",
-				Namespace: "argocd",
-				UID:       "test-uid",
-			},
+			Name:      "test-repo",
+			Namespace: "argocd",
+			UID:       "test-uid",
 			Data: map[string][]byte{
 				"project": []byte("test-project"),
 				"url":     []byte("https://github.com/example/repo.git"),
@@ -428,14 +420,12 @@ func Test_RepositoryManagerUpdateManagedRepository(t *testing.T) {
 
 	t.Run("updates the repository when the backend does not support patch", func(t *testing.T) {
 		incoming := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        "test-repo",
-				Namespace:   testNamespace,
-				Labels:      map[string]string{"app": "new"},
-				Annotations: map[string]string{"extra": "yes"},
-				Finalizers:  []string{"example.com/finalizer"},
-			},
-			Data: map[string][]byte{"url": []byte("https://new")},
+			Name:        "test-repo",
+			Namespace:   testNamespace,
+			Labels:      map[string]string{"app": "new"},
+			Annotations: map[string]string{"extra": "yes"},
+			Finalizers:  []string{"example.com/finalizer"},
+			Data:        map[string][]byte{"url": []byte("https://new")},
 		}
 		updated := newExistingRepository()
 		updated.ResourceVersion = "6"
@@ -730,19 +720,17 @@ func Test_RepositoryManagerRevertRepositoryChanges(t *testing.T) {
 
 func Test_UpdateManagedRepository(t *testing.T) {
 	existing := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-repo",
-			Namespace: "argocd",
-			Annotations: map[string]string{
-				manager.SourceUIDAnnotation: "source-uid",
-			},
-			OwnerReferences: []metav1.OwnerReference{
-				{
-					APIVersion: "external-secrets.io/v1",
-					Kind:       "ExternalSecret",
-					Name:       "test-repo",
-					UID:        "owner-uid",
-				},
+		Name:      "test-repo",
+		Namespace: "argocd",
+		Annotations: map[string]string{
+			manager.SourceUIDAnnotation: "source-uid",
+		},
+		OwnerReferences: []metav1.OwnerReference{
+			{
+				APIVersion: "external-secrets.io/v1",
+				Kind:       "ExternalSecret",
+				Name:       "test-repo",
+				UID:        "owner-uid",
 			},
 		},
 		Data: map[string][]byte{
@@ -750,10 +738,8 @@ func Test_UpdateManagedRepository(t *testing.T) {
 		},
 	}
 	incoming := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-repo",
-			Namespace: "argocd",
-		},
+		Name:      "test-repo",
+		Namespace: "argocd",
 		Data: map[string][]byte{
 			"url": []byte("https://github.com/example/repo.git"),
 		},

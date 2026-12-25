@@ -11,7 +11,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestReceiveAddInformerEvent(t *testing.T) {
@@ -290,20 +289,16 @@ func bufferTestLogFn() *logrus.Entry {
 
 func informerbuffer_newTestApp(namespace, name string) *v1alpha1.Application {
 	return &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-		},
+		Namespace: namespace,
+		Name:      name,
 	}
 }
 
 func informerbuffer_newTestAppWithLabel(namespace, name, labelValue string) *v1alpha1.Application {
 	return &v1alpha1.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      name,
-			Labels:    map[string]string{"test-event": labelValue},
-		},
+		Namespace: namespace,
+		Name:      name,
+		Labels:    map[string]string{"test-event": labelValue},
 	}
 }
 

@@ -30,7 +30,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestReadAndSummarizeCertificate(t *testing.T) {
@@ -82,11 +81,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 
 		// Create secret with the certificate
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": certPEM,
 				"tls.key": keyPEM,
@@ -121,11 +118,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 		assert.NoError(t, err)
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": []byte(certPEM),
 				"tls.key": []byte(keyPEM),
@@ -164,11 +159,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 		certPEM, keyPEM := testcerts.CreateSelfSignedCert(t, "rsa", serverTemplate)
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": certPEM,
 				"tls.key": keyPEM,
@@ -217,11 +210,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 		certPEM, keyPEM := testcerts.CreateSelfSignedCert(t, "rsa", nonCATemplate)
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": certPEM,
 				"tls.key": keyPEM,
@@ -261,11 +252,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 		certPEM, keyPEM := testcerts.CreateSelfSignedCert(t, "rsa", invalidTemplate)
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": certPEM,
 				"tls.key": keyPEM,
@@ -305,11 +294,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 		certPEM, keyPEM := testcerts.CreateSelfSignedCert(t, "rsa", bothIssuesTemplate)
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": certPEM,
 				"tls.key": keyPEM,
@@ -335,11 +322,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 	t.Run("Secret with invalid certificate data", func(t *testing.T) {
 		// Create secret with invalid certificate data that will fail TLSCertFromSecret
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": []byte("invalid certificate data"),
 				"tls.key": []byte("invalid key data"),
@@ -361,11 +346,9 @@ func TestReadAndSummarizeCertificate(t *testing.T) {
 	t.Run("Empty certificate data", func(t *testing.T) {
 		// Create secret with empty certificate data that will fail TLSCertFromSecret
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": []byte(""),
 				"tls.key": []byte(""),
@@ -395,11 +378,9 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAinvalidcertificatedata
 		_, validKeyPEM := testcerts.CreateSelfSignedCert(t, "rsa", testcerts.DefaultCertTempl)
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": []byte(invalidCertPEM),
 				"tls.key": validKeyPEM,

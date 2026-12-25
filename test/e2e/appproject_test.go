@@ -36,10 +36,8 @@ func (suite *AppProjectTestSuite) Test_AppProject_Managed() {
 
 	// Create an appProject on the principal's cluster
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -121,10 +119,8 @@ func (suite *AppProjectTestSuite) Test_AppProject_Managed_DestinationServiceAcco
 	// Create an appProject on the principal's cluster holding impersonation entries for
 	// the managed agent, for another agent, and for the control plane's own cluster
 	appProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample-dest-sa",
-			Namespace: fixture.PrincipalNamespace,
-		},
+		Name:      "sample-dest-sa",
+		Namespace: fixture.PrincipalNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -195,10 +191,8 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous_CreateWithProjectRo
 
 	// Create an autonomousAppProject on the autonomous-agent's cluster with project roles included from creation
 	autonomousAppProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{
@@ -296,10 +290,8 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous() {
 
 	// Create an autonomousAppProject on the autonomous-agent's cluster
 	autonomousAppProject := argoapp.AppProject{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "sample",
-			Namespace: fixture.AutonomousAgentNamespace,
-		},
+		Name:      "sample",
+		Namespace: fixture.AutonomousAgentNamespace,
 		Spec: argoapp.AppProjectSpec{
 			Destinations: []argoapp.ApplicationDestination{
 				{

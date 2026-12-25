@@ -60,13 +60,11 @@ func (suite *RecreateActionTestSuite) createAndDeleteApp(action, appName string)
 
 	t.Log("Create a managed application with resources-finalizer and automated sync")
 	app := &argoapp.Application{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      appName,
-			Namespace: fixture.ManagedPrincipalAppNamespace(),
-			// add resources-finalizer to produce the cascade delete scenario
-			Finalizers: []string{
-				"resources-finalizer.argocd.argoproj.io",
-			},
+		Name:      appName,
+		Namespace: fixture.ManagedPrincipalAppNamespace(),
+		// add resources-finalizer to produce the cascade delete scenario
+		Finalizers: []string{
+			"resources-finalizer.argocd.argoproj.io",
 		},
 		Spec: argoapp.ApplicationSpec{
 			Project: "default",
@@ -91,7 +89,7 @@ func (suite *RecreateActionTestSuite) createAndDeleteApp(action, appName string)
 	fixture.WaitForAppSyncedAndHealthy(t, suite.Ctx, suite.PrincipalClient, nil, app)
 
 	t.Log("Delete the application directly from the agent cluster (unauthorized)")
-	agentApp := &argoapp.Application{ObjectMeta: metav1.ObjectMeta{Name: appName, Namespace: fixture.ManagedAgentAppNamespace()}}
+	agentApp := &argoapp.Application{Name: appName, Namespace: fixture.ManagedAgentAppNamespace()}
 	err = suite.ManagedAgentClient.Delete(suite.Ctx, agentApp, metav1.DeleteOptions{})
 	requires.NoError(err)
 

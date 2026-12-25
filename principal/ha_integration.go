@@ -46,7 +46,6 @@ import (
 	"google.golang.org/grpc/status"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // HAComponents holds all HA-related components for the principal server
@@ -1150,7 +1149,7 @@ func (h *HAComponents) deleteConfirmedMissingResource(ctx context.Context, serve
 	case "Application":
 		if server.appManager != nil {
 			if err := server.appManager.Delete(ctx, key.Namespace, &v1alpha1.Application{
-				ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace},
+				Name: key.Name, Namespace: key.Namespace,
 			}, nil); err != nil && !k8serrors.IsNotFound(err) {
 				h.recordResourceError("Application", "delete")
 				log().WithField("resource", key.String()).WithError(err).Warn("HA: failed to delete primary-confirmed missing application")
@@ -1160,7 +1159,7 @@ func (h *HAComponents) deleteConfirmedMissingResource(ctx context.Context, serve
 	case "AppProject":
 		if server.projectManager != nil {
 			if err := server.projectManager.Delete(ctx, &v1alpha1.AppProject{
-				ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace},
+				Name: key.Name, Namespace: key.Namespace,
 			}, nil); err != nil && !k8serrors.IsNotFound(err) {
 				h.recordResourceError("AppProject", "delete")
 				log().WithField("resource", key.String()).WithError(err).Warn("HA: failed to delete primary-confirmed missing appproject")
@@ -1170,7 +1169,7 @@ func (h *HAComponents) deleteConfirmedMissingResource(ctx context.Context, serve
 	case "ApplicationSet":
 		if server.appSetManager != nil {
 			if err := server.appSetManager.Delete(ctx, key.Namespace, &v1alpha1.ApplicationSet{
-				ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace},
+				Name: key.Name, Namespace: key.Namespace,
 			}, nil); err != nil && !k8serrors.IsNotFound(err) {
 				h.recordResourceError("ApplicationSet", "delete")
 				log().WithField("resource", key.String()).WithError(err).Warn("HA: failed to delete primary-confirmed missing applicationset")
