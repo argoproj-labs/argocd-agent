@@ -18,7 +18,9 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"math/big"
+	"net"
 	"os"
 	"path"
 	"testing"
@@ -51,6 +53,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/credentials"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -163,6 +166,126 @@ func Test_ServerWithTLSConfig(t *testing.T) {
 		assert.NoError(t, err)
 		require.NotNil(t, tlsConfig)
 		require.NotNil(t, tlsConfig.GetConfigForClient)
+	})
+}
+
+// Test_ServerTLSCurvePreferences verifies that the principal enforces the
+// configured curve preferences in real handshakes, with and without TLS hot
+// reloading.
+func Test_ServerTLSCurvePreferences(t *testing.T) {
+	templ := certTempl
+	templ.DNSNames = []string{"localhost"}
+
+	// newServer returns a principal that allows only SecP384r1MLKEM1024, and
+	// the base path of its certificate.
+	newServer := func(t *testing.T, hotReload bool) (*Server, string) {
+		t.Helper()
+		certPath := path.Join(t.TempDir(), "tls")
+		fakecerts.WriteSelfSignedCert(t, "rsa", certPath, templ)
+		caPath := path.Join(t.TempDir(), "ca")
+		caTempl := certTempl
+		caTempl.IsCA = true
+		fakecerts.WriteSelfSignedCert(t, "rsa", caPath, caTempl)
+		s, err := NewServer(context.TODO(), kube.NewKubernetesFakeClientWithApps(testNamespace), testNamespace,
+			WithTLSKeyPairFromPath(certPath+".crt", certPath+".key"),
+			WithTLSRootCaFromFile(caPath+".crt"),
+			WithTLSHotReload(hotReload),
+			WithTLSCurvePreferences([]string{"SecP384r1MLKEM1024"}),
+			WithGeneratedTokenSigningKey(),
+			WithRedisProxyDisabled(),
+		)
+		require.NoError(t, err)
+		return s, certPath
+	}
+
+	// handshake connects to s with a client that offers curves, and returns
+	// the client's connection state and the errors from both sides.
+	handshake := func(t *testing.T, s *Server, certPath string, curves []tls.CurveID) (state tls.ConnectionState, clientErr, serverErr error) {
+		t.Helper()
+		serverConfig, err := s.ensureTLSConfig()
+		require.NoError(t, err)
+		roots, err := tlsutil.X509CertPoolFromFile(certPath + ".crt")
+		require.NoError(t, err)
+
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		defer l.Close()
+
+		deadline := time.Now().Add(10 * time.Second)
+		done := make(chan error, 1)
+		go func() {
+			conn, err := l.Accept()
+			if err != nil {
+				done <- err
+				return
+			}
+			defer conn.Close()
+			_ = conn.SetDeadline(deadline)
+			// The gRPC listener uses the same credentials.
+			_, _, err = credentials.NewTLS(serverConfig).ServerHandshake(conn)
+			done <- err
+		}()
+
+		conn, err := net.Dial("tcp", l.Addr().String())
+		require.NoError(t, err)
+		defer conn.Close()
+		_ = conn.SetDeadline(deadline)
+		client := tls.Client(conn, &tls.Config{
+			ServerName:       "localhost",
+			RootCAs:          roots,
+			CurvePreferences: curves,
+			NextProtos:       []string{"h2"},
+		})
+		clientErr = client.Handshake()
+		return client.ConnectionState(), clientErr, <-done
+	}
+
+	for _, hotReload := range []bool{true, false} {
+		t.Run(fmt.Sprintf("hot reload %t", hotReload), func(t *testing.T) {
+			s, certPath := newServer(t, hotReload)
+
+			t.Run("negotiates SecP384r1MLKEM1024 with a default client", func(t *testing.T) {
+				state, clientErr, serverErr := handshake(t, s, certPath, nil)
+				require.NoError(t, clientErr)
+				require.NoError(t, serverErr)
+				assert.Equal(t, tls.SecP384r1MLKEM1024, state.CurveID)
+				assert.Equal(t, uint16(tls.VersionTLS13), state.Version)
+			})
+
+			for _, curve := range []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521} {
+				t.Run("refuses "+curve.String(), func(t *testing.T) {
+					_, clientErr, serverErr := handshake(t, s, certPath, []tls.CurveID{curve})
+					require.Error(t, clientErr)
+					require.ErrorContains(t, serverErr, "no key exchanges supported by both client and server")
+				})
+			}
+		})
+	}
+
+	t.Run("still enforced after the certificate is reloaded", func(t *testing.T) {
+		s, certPath := newServer(t, true)
+
+		// Connect before the reload, so that the handshakes after it reuse a
+		// TLS config that was created with the previous certificate.
+		state, clientErr, serverErr := handshake(t, s, certPath, nil)
+		require.NoError(t, clientErr)
+		require.NoError(t, serverErr)
+		assert.Equal(t, templ.SerialNumber, state.PeerCertificates[0].SerialNumber)
+
+		renewed := templ
+		renewed.SerialNumber = big.NewInt(2)
+		fakecerts.WriteSelfSignedCert(t, "rsa", certPath, renewed)
+		require.NoError(t, s.tlsSource.Reload(context.Background()))
+
+		state, clientErr, serverErr = handshake(t, s, certPath, nil)
+		require.NoError(t, clientErr)
+		require.NoError(t, serverErr)
+		assert.Equal(t, renewed.SerialNumber, state.PeerCertificates[0].SerialNumber)
+		assert.Equal(t, tls.SecP384r1MLKEM1024, state.CurveID)
+
+		_, clientErr, serverErr = handshake(t, s, certPath, []tls.CurveID{tls.X25519MLKEM768})
+		require.Error(t, clientErr)
+		require.ErrorContains(t, serverErr, "no key exchanges supported by both client and server")
 	})
 }
 
