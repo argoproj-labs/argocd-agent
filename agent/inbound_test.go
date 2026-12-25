@@ -2516,17 +2516,71 @@ func Test_ProcessIncomingGPGKey(t *testing.T) {
 		defer deleteMock.Unset()
 
 		// Create a delete event for the incoming GPG key
-		ev := event.New(evs.GPGKeyEvent(event.Delete, incomingCM), targets.GPGKey)
+		deletedCM := incomingCM.DeepCopy()
+		deletedCM.ResourceVersion = "10"
+		ev := event.New(evs.GPGKeyEvent(event.Delete, deletedCM), targets.GPGKey)
 		err := a.processIncomingGPGKey(ev)
 		require.Nil(t, err)
 
-		expectedCalls := []string{"Get", "Get", "Delete"}
+		expectedCalls := []string{"Get", "Delete"}
 		gotCalls := []string{}
 		for _, call := range be.Calls {
 			gotCalls = append(gotCalls, call.Method)
 		}
 		require.Equal(t, expectedCalls, gotCalls)
 		require.False(t, a.gpgKeyManager.IsManaged(incomingCM.Name))
+	})
+
+	for _, tc := range []struct {
+		name       string
+		localUID   ktypes.UID
+		sourceUID  string
+		wantDelete bool
+	}{
+		{"original bootstrap copy", "bootstrap", "", true},
+		{"replacement bootstrap copy", "replacement", "", false},
+		{"adopted in place", "bootstrap", "principal", false},
+	} {
+		t.Run("resync delete/"+tc.name, func(t *testing.T) {
+			a, be := createAgent(t)
+			local := incomingCM.DeepCopy()
+			local.UID = tc.localUID
+			local.ResourceVersion = "12"
+			if tc.sourceUID != "" {
+				local.Annotations = map[string]string{manager.SourceUIDAnnotation: tc.sourceUID}
+			}
+			require.NoError(t, a.gpgKeyManager.Manage(local.Name))
+			be.On("Get", mock.Anything, local.Name, local.Namespace).Return(local, nil).Once()
+			if tc.wantDelete {
+				policy := v1.DeletePropagationBackground
+				be.On("Delete", mock.Anything, local.Name, local.Namespace, v1.DeleteOptions{
+					PropagationPolicy: &policy,
+					Preconditions:     &v1.Preconditions{UID: &local.UID, ResourceVersion: &local.ResourceVersion},
+				}).Return(nil).Once()
+			}
+			reply := &corev1.ConfigMap{ObjectMeta: v1.ObjectMeta{Name: local.Name, UID: "bootstrap"}}
+			require.NoError(t, a.processIncomingGPGKey(event.New(evs.GPGKeyEvent(event.Delete, reply), targets.GPGKey)))
+			require.Equal(t, !tc.wantDelete, a.gpgKeyManager.IsManaged(local.Name))
+		})
+	}
+
+	t.Run("resync delete rechecks identity after a Kubernetes conflict", func(t *testing.T) {
+		a, be := createAgent(t)
+		local := incomingCM.DeepCopy()
+		local.UID = "bootstrap"
+		local.ResourceVersion = "1"
+		adopted := local.DeepCopy()
+		adopted.Annotations = map[string]string{manager.SourceUIDAnnotation: "principal"}
+		adopted.ResourceVersion = "2"
+		require.NoError(t, a.gpgKeyManager.Manage(local.Name))
+		be.On("Get", mock.Anything, local.Name, local.Namespace).Return(local, nil).Once()
+		be.On("Delete", mock.Anything, local.Name, local.Namespace, mock.Anything).
+			Return(kerrors.NewConflict(schema.GroupResource{Resource: "configmaps"}, local.Name, fmt.Errorf("resource version changed"))).Once()
+		be.On("Get", mock.Anything, local.Name, local.Namespace).Return(adopted, nil).Once()
+
+		reply := &corev1.ConfigMap{ObjectMeta: v1.ObjectMeta{Name: local.Name, UID: local.UID}}
+		require.NoError(t, a.processIncomingGPGKey(event.New(evs.GPGKeyEvent(event.Delete, reply), targets.GPGKey)))
+		require.True(t, a.gpgKeyManager.IsManaged(local.Name))
 	})
 
 	t.Run("Unknown event type should not do anything", func(t *testing.T) {
@@ -2565,8 +2619,9 @@ func Test_ProcessIncomingGPGKey(t *testing.T) {
 
 		getMock := be.On("Get", mock.Anything, mock.Anything, mock.Anything).Return(oldCM, nil)
 		defer getMock.Unset()
-		updateMock := be.On("Update", mock.Anything, mock.Anything).Return(incomingCM, nil)
-		defer updateMock.Unset()
+		be.On("Update", mock.Anything, mock.MatchedBy(func(cm *corev1.ConfigMap) bool {
+			return cm.Annotations[manager.SourceUIDAnnotation] == string(incomingCM.UID)
+		})).Return(incomingCM, nil).Once()
 
 		ev := event.New(evs.GPGKeyEvent(event.Create, incomingCM), targets.GPGKey)
 		err := a.processIncomingGPGKey(ev)
@@ -2592,8 +2647,9 @@ func Test_ProcessIncomingGPGKey(t *testing.T) {
 
 		getMock := be.On("Get", mock.Anything, mock.Anything, mock.Anything).Return(oldCM, nil)
 		defer getMock.Unset()
-		updateMock := be.On("Update", mock.Anything, mock.Anything).Return(incomingCM, nil)
-		defer updateMock.Unset()
+		be.On("Update", mock.Anything, mock.MatchedBy(func(cm *corev1.ConfigMap) bool {
+			return cm.Annotations[manager.SourceUIDAnnotation] == string(incomingCM.UID)
+		})).Return(incomingCM, nil).Once()
 
 		ev := event.New(evs.GPGKeyEvent(event.SpecUpdate, incomingCM), targets.GPGKey)
 		err := a.processIncomingGPGKey(ev)
