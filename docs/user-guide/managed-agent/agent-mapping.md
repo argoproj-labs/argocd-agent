@@ -300,7 +300,7 @@ When migrating, be aware of these changes:
        namespace: my-app-namespace
    ```
 
-4. **Delete apps from agent** (optional but recommended): This ensures clean recreation in new namespaces. Stop the agent first with `kubectl scale deployment argocd-agent-agent -n argocd --replicas=0`: while it runs, a managed agent reverts the deletion of Applications it received from the principal and recreates them.
+4. **Delete apps from agent** (optional but recommended): This ensures clean recreation in new namespaces. Stop the agent first with `kubectl scale deployment argocd-agent-agent -n argocd --replicas=0`: while it runs, a managed agent reverts the deletion of Applications it received from the principal and recreates them. `kubectl scale` does not wait, so wait for the agent pods to terminate before deleting: `kubectl wait --for=delete pod -l app.kubernetes.io/name=argocd-agent-agent -n argocd --timeout=120s`.
 
 5. **Enable on Principal**: Remove `--destination-based-mapping=false` (the default is `true` since v1.0.0), or set `principal.destination-based-mapping` to `true` if you pinned it in the ConfigMap (`principal.destinationBasedMapping` in the Helm chart). If you set the `ARGOCD_PRINCIPAL_DESTINATION_BASED_MAPPING` environment variable to `false` directly, remove it. Then restart.
 
@@ -308,7 +308,7 @@ When migrating, be aware of these changes:
 
 7. **Verify**: Check apps appear in correct namespaces on the agent.
 
-8. **Cleanup**: Delete orphaned apps from `argocd` namespace on agent if step 4 was skipped. Stop the agent before deleting them, for the same reason as in step 4, and scale it back to one replica afterwards.
+8. **Cleanup**: Delete orphaned apps from `argocd` namespace on agent if step 4 was skipped. Stop the agent and wait for its pods to terminate before deleting them, as in step 4, and scale it back to one replica afterwards.
 
 ## Choosing the Right Mode
 

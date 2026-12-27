@@ -476,6 +476,8 @@ kubectl rollout restart deployment argocd-agent-principal -n argocd --context <c
 
 ### Enable on Agent
 
+The patches below set `agent.allowed-namespaces` and `application.namespaces` to `team-ns` only. If either key already lists namespaces, add `team-ns` to the comma-separated list instead of replacing it, or Applications in the other namespaces stop being reconciled.
+
 ```bash
 kubectl patch configmap argocd-agent-params -n argocd --context <workload-cluster-context> \
   --patch '{"data":{
