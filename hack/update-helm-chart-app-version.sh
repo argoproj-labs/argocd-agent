@@ -25,7 +25,7 @@ set -euo pipefail
 
 TARGET_VERSION="${1:-}"
 
-if ! echo "${TARGET_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"${TARGET_VERSION}"; then
 	echo "Usage: $0 <version>" >&2
 	echo "Version must be in format X.Y.Z without any prefix or suffix" >&2
 	exit 1
@@ -47,7 +47,7 @@ for CHART in "${CHARTS[@]}"; do
 	done
 
 	CHART_VERSION=$(awk '/^version:/ {print $2; exit}' "${CHART}" | tr -d "\"'")
-	if ! echo "${CHART_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+	if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"${CHART_VERSION}"; then
 		echo "Error: cannot bump chart version '${CHART_VERSION}' in ${CHART}, expected X.Y.Z" >&2
 		exit 1
 	fi
