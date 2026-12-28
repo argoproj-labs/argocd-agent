@@ -98,7 +98,7 @@ if [[ ! "${AGENT_KUSTOMIZATION}" =~ "${NEW_TAG#v}" ]]; then
 fi
 
 for CHART in install/helm-repo/argocd-agent-*/Chart.yaml; do
-  CHART_APP_VERSION=$(awk '/^appVersion:/ {print $2}' "${CHART}" | tr -d '"')
+  CHART_APP_VERSION=$(awk '/^appVersion:/ {print $2}' "${CHART}" | tr -d "\"'")
   if [[ "${CHART_APP_VERSION}" != "${NEW_TAG}" ]]; then
     echo "Error: ${CHART} has appVersion ${CHART_APP_VERSION} and not ${NEW_TAG}, was the init release workflow run?"
     exit 1

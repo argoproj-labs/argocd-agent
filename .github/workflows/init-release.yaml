@@ -77,7 +77,7 @@ jobs:
           git show "${GITHUB_SHA}:hack/update-helm-chart-app-version.sh" > "${RUNNER_TEMP}/update-helm-chart-app-version.sh"
           bash "${RUNNER_TEMP}/update-helm-chart-app-version.sh" "${INPUTS_TARGET_VERSION}"
 
-          make generate-helm-docs
+          docker run --rm --volume "${GITHUB_WORKSPACE}/install/helm-repo:/helm-docs" -u "$(id -u)" docker.io/jnorwood/helm-docs:v1.14.2
         env:
           INPUTS_TARGET_VERSION: ${{ inputs.TARGET_VERSION }}
 
