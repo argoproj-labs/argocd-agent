@@ -281,9 +281,19 @@ func (i *Informer[T]) Stop() error {
 	return nil
 }
 
-// HasSynced returns true if the informer is synced
+// HasSynced returns true if the informer is synced and all of the initial
+// resources have been delivered to the registered event handlers.
+// The informer.HasSynced() only indicates that cache is synced, but does not tell that handlers are also synced.
+// So wainting just for cache leaves a window where the store is ready but the handlers are not run yet,
+// and in this window a resync would read incomplete bookkeeping and could skip a resource entirely.
 func (i *Informer[T]) HasSynced() bool {
-	return i.informer.HasSynced()
+	if !i.informer.HasSynced() {
+		return false
+	}
+	if i.evHandler != nil {
+		return i.evHandler.HasSynced()
+	}
+	return true
 }
 
 // WaitForSync blocks until either the informer has synced, or the context ctx

@@ -975,6 +975,19 @@ func Test_handleGPGKeyUpdate(t *testing.T) {
 		assert.False(t, a.gpgKeyManager.IsManaged("argocd-gpg-keys-cm"))
 	})
 
+	t.Run("in-place adoption replaces the local UID in the resync inventory", func(t *testing.T) {
+		a.mode = types.AgentModeManaged
+		local := oldCM.DeepCopy()
+		local.UID = "bootstrap"
+		adopted := local.DeepCopy()
+		adopted.Annotations = map[string]string{manager.SourceUIDAnnotation: "principal"}
+		a.handleGPGKeyCreation(local)
+		defer a.gpgKeyManager.ClearManaged()
+		a.handleGPGKeyUpdate(local, adopted)
+		require.NotContains(t, a.resources.GetAll(), resources.NewResourceKeyFromGPGKey(local))
+		require.Contains(t, a.resources.GetAll(), resources.NewResourceKeyFromGPGKey(adopted))
+	})
+
 	t.Run("Process valid GPG key update", func(t *testing.T) {
 		a.mode = types.AgentModeManaged
 

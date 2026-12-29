@@ -22,12 +22,14 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/argoproj-labs/argocd-agent/internal/config"
 	"github.com/argoproj-labs/argocd-agent/internal/event"
 	"github.com/argoproj-labs/argocd-agent/internal/logging/logfields"
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/internal/resources"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
+	"github.com/argoproj/argo-cd/v3/common"
 	"github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	cloudevent "github.com/cloudevents/sdk-go/v2/event"
 	"github.com/sirupsen/logrus"
@@ -400,6 +402,11 @@ func (r *RequestHandler) ProcessRequestUpdateEvent(ctx context.Context, agentNam
 		}
 	}
 
+	// Apply the same opt-out as the GPG informer when reading directly from the API.
+	if reqUpdate.Kind == "GPGKey" && res.GetLabels()[config.SkipSyncLabel] == "true" {
+		return nil
+	}
+
 	// The resource exists on the source. Compare the checksum and check if we need to send a SpecUpdate event.
 	checksum, err := generateSpecChecksum(res)
 	if err != nil {
@@ -648,9 +655,15 @@ func (r *RequestHandler) handleDeletedResource(logCtx *logrus.Entry, reqUpdate *
 }
 
 func newRequestUpdateFromObject(res *unstructured.Unstructured, kind string, peerNamespace string) (*event.RequestUpdate, error) {
-	// RequestUpdate is always sent by the peer. So, the object must have the source UID annotation
+	// Synced copies identify the resource on the source cluster.
 	annotations := res.GetAnnotations()
 	sourceUID, ok := annotations[manager.SourceUIDAnnotation]
+	if sourceUID == "" && kind == "GPGKey" && res.GetName() == common.ArgoCDGPGKeysConfigMapName && res.GetUID() != "" {
+		// Argo CD installs this singleton before it has a source UID. A nil
+		// checksum requests adoption even if both ConfigMaps contain the same
+		// keys. If absent, the principal echoes this local UID in its delete.
+		return event.NewRequestUpdate(res.GetName(), res.GetNamespace(), kind, string(res.GetUID()), nil), nil
+	}
 	if !ok {
 		return nil, ErrSourceUIDNotFound
 	}

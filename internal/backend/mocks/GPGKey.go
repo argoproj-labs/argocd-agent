@@ -5,7 +5,7 @@ package mocks
 import (
 	context "context"
 
-	backend "github.com/argoproj-labs/argocd-agent/internal/backend"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	mock "github.com/stretchr/testify/mock"
 
@@ -86,17 +86,17 @@ func (_c *GPGKey_Create_Call) RunAndReturn(run func(context.Context, *v1.ConfigM
 	return _c
 }
 
-// Delete provides a mock function with given fields: ctx, name, namespace, deletionPropagation
-func (_m *GPGKey) Delete(ctx context.Context, name string, namespace string, deletionPropagation *backend.DeletionPropagation) error {
-	ret := _m.Called(ctx, name, namespace, deletionPropagation)
+// Delete provides a mock function with given fields: ctx, name, namespace, opts
+func (_m *GPGKey) Delete(ctx context.Context, name string, namespace string, opts metav1.DeleteOptions) error {
+	ret := _m.Called(ctx, name, namespace, opts)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Delete")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, *backend.DeletionPropagation) error); ok {
-		r0 = rf(ctx, name, namespace, deletionPropagation)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, metav1.DeleteOptions) error); ok {
+		r0 = rf(ctx, name, namespace, opts)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -113,14 +113,14 @@ type GPGKey_Delete_Call struct {
 //   - ctx context.Context
 //   - name string
 //   - namespace string
-//   - deletionPropagation *backend.DeletionPropagation
-func (_e *GPGKey_Expecter) Delete(ctx interface{}, name interface{}, namespace interface{}, deletionPropagation interface{}) *GPGKey_Delete_Call {
-	return &GPGKey_Delete_Call{Call: _e.mock.On("Delete", ctx, name, namespace, deletionPropagation)}
+//   - opts metav1.DeleteOptions
+func (_e *GPGKey_Expecter) Delete(ctx interface{}, name interface{}, namespace interface{}, opts interface{}) *GPGKey_Delete_Call {
+	return &GPGKey_Delete_Call{Call: _e.mock.On("Delete", ctx, name, namespace, opts)}
 }
 
-func (_c *GPGKey_Delete_Call) Run(run func(ctx context.Context, name string, namespace string, deletionPropagation *backend.DeletionPropagation)) *GPGKey_Delete_Call {
+func (_c *GPGKey_Delete_Call) Run(run func(ctx context.Context, name string, namespace string, opts metav1.DeleteOptions)) *GPGKey_Delete_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(*backend.DeletionPropagation))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(metav1.DeleteOptions))
 	})
 	return _c
 }
@@ -130,7 +130,7 @@ func (_c *GPGKey_Delete_Call) Return(_a0 error) *GPGKey_Delete_Call {
 	return _c
 }
 
-func (_c *GPGKey_Delete_Call) RunAndReturn(run func(context.Context, string, string, *backend.DeletionPropagation) error) *GPGKey_Delete_Call {
+func (_c *GPGKey_Delete_Call) RunAndReturn(run func(context.Context, string, string, metav1.DeleteOptions) error) *GPGKey_Delete_Call {
 	_c.Call.Return(run)
 	return _c
 }
