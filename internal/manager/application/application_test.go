@@ -281,6 +281,28 @@ func Test_ManagerUpdateManaged(t *testing.T) {
 		require.Equal(t, incoming.Spec, updated.Spec)
 	})
 
+	t.Run("Upsert does not bring back an application that is being deleted", func(t *testing.T) {
+		incoming := &v1alpha1.Application{
+			ObjectMeta: v1.ObjectMeta{
+				Name:              "foobar",
+				Namespace:         "argocd",
+				Annotations:       map[string]string{manager.SourceUIDAnnotation: "random_uid"},
+				DeletionTimestamp: ptr.To(v1.Now()),
+			},
+		}
+		appC, ai := fakeInformer(t, "")
+		be := application.NewKubernetesBackend(appC, "", ai, true)
+		mgr, err := NewApplicationManager(be, "argocd", WithAllowUpsert(true), WithMode(manager.ManagerModeManaged), WithRole(manager.ManagerRoleAgent))
+		require.NoError(t, err)
+
+		updated, err := mgr.UpdateManagedApp(context.Background(), incoming, ManagedIdentity{})
+
+		require.NoError(t, err, "the application is already gone, so the deletion is done")
+		require.Nil(t, updated)
+		_, err = appC.ArgoprojV1alpha1().Applications("argocd").Get(context.Background(), "foobar", v1.GetOptions{})
+		require.True(t, errors.IsNotFound(err), "the application must not be created, got err=%v", err)
+	})
+
 	t.Run("Explicit managed identity overrides are stamped", func(t *testing.T) {
 		incoming := &v1alpha1.Application{
 			ObjectMeta: v1.ObjectMeta{

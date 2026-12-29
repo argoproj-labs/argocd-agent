@@ -324,7 +324,9 @@ func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1a
 
 	deletionTimestampChanged := false
 
-	updated, originalOnCluster, err := m.update(ctx, m.allowUpsert, incoming, func(existing, incoming *v1alpha1.Application) {
+	// Upserting an application that is being deleted would bring it back.
+	terminating := incoming.DeletionTimestamp != nil
+	updated, originalOnCluster, err := m.update(ctx, m.allowUpsert && !terminating, incoming, func(existing, incoming *v1alpha1.Application) {
 		applyManagedIdentity(existing, incoming, identity)
 		existing.Annotations = incoming.Annotations
 		existing.Labels = incoming.Labels
@@ -366,6 +368,10 @@ func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1a
 		}
 		return patch, err
 	})
+	if terminating && errors.IsNotFound(err) {
+		logCtx.Debug("Application is being deleted and is already gone")
+		return nil, nil
+	}
 	if err == nil {
 		if updated.Generation > 1 {
 			logging.LogActionUpdate(logCtx, "application", originalOnCluster, updated)

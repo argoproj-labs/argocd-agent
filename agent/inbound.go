@@ -349,6 +349,10 @@ func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alph
 		}
 		return nil
 	case identityActionMismatch:
+		if incomingApp.DeletionTimestamp != nil {
+			logCtx.Debug("Source UID mismatch for an application that is being deleted. Keeping the existing app")
+			return nil
+		}
 		switch a.effectiveMismatchPolicy(incomingApp) {
 		case manager.MismatchPolicyUpsert:
 			logCtx.Info("Source UID mismatch, upsert policy: updating in-place")

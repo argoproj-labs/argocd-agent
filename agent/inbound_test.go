@@ -663,6 +663,34 @@ func Test_ProcessIncomingAppWithUIDMismatch(t *testing.T) {
 		}
 		require.Equal(t, expectedCalls, gotCalls)
 	})
+
+	// A late event for an older app that is being deleted must leave the app
+	// that replaced it alone, whatever the mismatch policy.
+	for _, policy := range []manager.SourceUIDMismatchPolicy{manager.MismatchPolicyRecreate, manager.MismatchPolicyUpsert} {
+		for _, evType := range []event.EventType{event.Create, event.SpecUpdate} {
+			t.Run(fmt.Sprintf("%s: %s policy keeps the existing app for a terminating app", evType, policy), func(t *testing.T) {
+				configureManager(t, manager.ManagerModeManaged)
+				defer unsetMocks(t)
+				a.appManager.Manage(oldApp.QualifiedName())
+				defer a.appManager.ClearManaged()
+
+				a.mismatchPolicy = policy
+				defer func() { a.mismatchPolicy = manager.MismatchPolicyRecreate }()
+
+				terminating := incomingApp.DeepCopy()
+				terminating.DeletionTimestamp = ptr.To(v1.Now())
+				ev := event.New(evs.ApplicationEvent(evType, terminating), targets.Application)
+				require.NoError(t, a.processIncomingApplication(ev))
+
+				// Only the identity check: no Delete, Create or Update
+				gotCalls := []string{}
+				for _, call := range be.Calls {
+					gotCalls = append(gotCalls, call.Method)
+				}
+				require.Equal(t, []string{"Get"}, gotCalls)
+			})
+		}
+	}
 }
 
 func Test_processIncomingApplication_AutonomousUpdateDoesNotStampPrincipalUID(t *testing.T) {
