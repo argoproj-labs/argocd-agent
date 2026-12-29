@@ -288,6 +288,8 @@ kubectl patch svc argocd-agent-principal \
   -p='[{"op":"replace","path":"/spec/ports/0/name","value":"grpc-principal"},{"op":"add","path":"/spec/ports/0/appProtocol","value":"grpc"}]'
 ```
 
+The agent ID is the service account name, whatever its namespace, so any workload in the mesh with a service account called `$AGENT_APP_NAME` could authenticate as the agent. The `AuthorizationPolicy` below lets only the agent's full identity reach the principal's gRPC port. Add the identity of each agent you connect to `notPrincipals`.
+
 ```bash
 cat <<EOF | kubectl apply --context kind-$PRINCIPAL_CLUSTER_NAME -f -
 apiVersion: security.istio.io/v1beta1
@@ -312,6 +314,25 @@ spec:
         idleTimeout: 300s
     tls:
       mode: ISTIO_MUTUAL
+---
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: argocd-agent-principal-agents
+  namespace: $NAMESPACE_NAME
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argocd-agent-principal
+  action: DENY
+  rules:
+  - from:
+    - source:
+        notPrincipals:
+        - cluster.local/ns/$NAMESPACE_NAME/sa/$AGENT_APP_NAME
+    to:
+    - operation:
+        ports: ["8443"]
 EOF
 
 kubectl rollout restart deployment argocd-agent-principal \

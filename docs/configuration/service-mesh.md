@@ -76,6 +76,7 @@ data:
   
   # TLS is handled by the mesh
   agent.tls.client.insecure: "true"
+  agent.tls.insecure-plaintext: "true"
 ```
 
 ### Istio DestinationRule
@@ -142,6 +143,7 @@ metadata:
 data:
   agent.creds: "header:"
   agent.tls.client.insecure: "true"
+  agent.tls.insecure-plaintext: "true"
 ```
 
 ## Complete Istio Example
@@ -201,6 +203,8 @@ spec:
         env:
         - name: ARGOCD_AGENT_TLS_INSECURE
           value: "true"
+        - name: ARGOCD_AGENT_INSECURE_PLAINTEXT
+          value: "true"
 ```
 
 ### Istio Resources
@@ -229,6 +233,27 @@ spec:
         idleTimeout: 300s
     tls:
       mode: ISTIO_MUTUAL
+---
+# The agent ID is the service account name, whatever its namespace. Only let
+# the agents' full identities reach the principal's gRPC port.
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: argocd-agent-principal-agents
+  namespace: argocd
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argocd-agent-principal
+  action: DENY
+  rules:
+  - from:
+    - source:
+        notPrincipals:
+        - cluster.local/ns/argocd/sa/argocd-agent-agent
+    to:
+    - operation:
+        ports: ["8443"]
 ```
 
 ## Security Considerations
@@ -290,7 +315,7 @@ spec:
    ```bash
    # Example header value from Istio
    HEADER="URI=spiffe://cluster.local/ns/argocd/sa/argocd-agent-agent"
-   echo $HEADER | grep -oP '(?<=URI=spiffe://[^/]+/ns/[^/]+/sa/)[^,;]+'
+   echo $HEADER | grep -oP 'URI=spiffe://[^/]+/ns/[^/]+/sa/\K[^,;]+'
    ```
 
 3. Enable debug logging to see received headers:

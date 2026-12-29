@@ -203,12 +203,13 @@ The header name and regex depend on your service mesh:
 ```yaml
 # ConfigMap (argocd-agent-params)
 agent.creds: "header:"
+agent.tls.insecure-plaintext: "true"
 ```
 
 Or via command line:
 
 ```bash
-argocd-agent agent --creds="header:"
+argocd-agent agent --creds="header:" --insecure-plaintext
 ```
 
 ### Security Requirements
