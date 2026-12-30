@@ -316,6 +316,10 @@ func (a *Agent) updateManagedApplicationIdentity(incomingApp *v1alpha1.Applicati
 
 func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alpha1.Application, identity *application.IdentityCompareResult, principalUID string) error {
 	if identity == nil || !identity.Exists {
+		if incomingApp.DeletionTimestamp != nil {
+			logCtx.Debug("Application is being deleted and does not exist locally. Not creating")
+			return nil
+		}
 		logCtx.Debug("Application does not exist locally. Creating")
 		if _, err := a.createApplication(incomingApp, principalUID); err != nil {
 			return fmt.Errorf("could not create incoming app: %w", err)
@@ -345,6 +349,18 @@ func (a *Agent) syncManagedApplication(logCtx *logrus.Entry, incomingApp *v1alph
 		}
 		return nil
 	case identityActionMismatch:
+		if incomingApp.DeletionTimestamp != nil {
+			// The informer cache can lag behind an in-place upsert, so ask the cluster before keeping the existing app.
+			live, err := a.appManager.CompareIdentity(context.WithValue(a.context, backend.ForUpdateContextKey, true), incomingApp, principalUID)
+			if err != nil {
+				return fmt.Errorf("could not compare identity of app: %w", err)
+			}
+			if identityAction(live) != identityActionMismatch {
+				return a.syncManagedApplication(logCtx, incomingApp, live, principalUID)
+			}
+			logCtx.Debug("Source UID mismatch for an application that is being deleted. Keeping the existing app")
+			return nil
+		}
 		switch a.effectiveMismatchPolicy(incomingApp) {
 		case manager.MismatchPolicyUpsert:
 			logCtx.Info("Source UID mismatch, upsert policy: updating in-place")
