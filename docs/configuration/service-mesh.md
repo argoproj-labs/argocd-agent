@@ -23,7 +23,7 @@ When running behind Istio, configure the principal to:
 
 1. Disable TLS (Istio sidecar handles it)
 2. Use header-based authentication
-3. Only accept local connections (from the sidecar)
+3. Listen on all interfaces, since the sidecar forwards traffic to the pod IP
 
 ```yaml
 apiVersion: v1
@@ -32,8 +32,8 @@ metadata:
   name: argocd-agent-params
   namespace: argocd
 data:
-  # Only accept connections from localhost (the Istio sidecar)
-  principal.listen.host: "127.0.0.1"
+  # The Istio sidecar forwards traffic to the pod IP, not to localhost
+  principal.listen.host: "0.0.0.0"
   principal.listen.port: "8443"
   
   # Disable TLS - Istio sidecar handles mTLS
@@ -52,7 +52,7 @@ Or via command line:
 
 ```bash
 argocd-agent principal \
-  --listen-host=127.0.0.1 \
+  --listen-host=0.0.0.0 \
   --insecure-plaintext=true \
   --auth="header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)"
 ```
@@ -76,6 +76,7 @@ data:
   
   # TLS is handled by the mesh
   agent.tls.client.insecure: "true"
+  agent.tls.insecure-plaintext: "true"
 ```
 
 ### Istio DestinationRule
@@ -124,7 +125,7 @@ metadata:
   name: argocd-agent-params
   namespace: argocd
 data:
-  principal.listen.host: "127.0.0.1"
+  principal.listen.host: "0.0.0.0"
   principal.tls.insecure-plaintext: "true"
   # Linkerd uses l5d-client-id header with format: 
   # <service-account>.<namespace>.serviceaccount.identity.linkerd.cluster.local
@@ -142,6 +143,7 @@ metadata:
 data:
   agent.creds: "header:"
   agent.tls.client.insecure: "true"
+  agent.tls.insecure-plaintext: "true"
 ```
 
 ## Complete Istio Example
@@ -166,7 +168,7 @@ spec:
         image: ghcr.io/argoproj-labs/argocd-agent:latest
         args:
         - principal
-        - --listen-host=127.0.0.1
+        - --listen-host=0.0.0.0
         - --insecure-plaintext=true
         - --auth=header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)
         ports:
@@ -176,6 +178,13 @@ spec:
 ### Agent Deployment
 
 ```yaml
+# The agent ID is the name of this service account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-agent-agent
+  namespace: argocd
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -188,6 +197,7 @@ spec:
         app: argocd-agent-agent
         sidecar.istio.io/inject: "true"
     spec:
+      serviceAccountName: argocd-agent-agent
       containers:
       - name: agent
         image: ghcr.io/argoproj-labs/argocd-agent:latest
@@ -200,6 +210,8 @@ spec:
         - --keep-alive-ping-interval=30s
         env:
         - name: ARGOCD_AGENT_TLS_INSECURE
+          value: "true"
+        - name: ARGOCD_AGENT_INSECURE_PLAINTEXT
           value: "true"
 ```
 
@@ -229,6 +241,27 @@ spec:
         idleTimeout: 300s
     tls:
       mode: ISTIO_MUTUAL
+---
+# The agent ID is the service account name, whatever its namespace. Only let
+# the agents' full identities reach the principal's gRPC port.
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: argocd-agent-principal-agents
+  namespace: argocd
+spec:
+  selector:
+    matchLabels:
+      app: argocd-agent-principal
+  action: DENY
+  rules:
+  - from:
+    - source:
+        notPrincipals:
+        - cluster.local/ns/argocd/sa/argocd-agent-agent
+    to:
+    - operation:
+        ports: ["8443"]
 ```
 
 ## Security Considerations
@@ -239,7 +272,7 @@ spec:
 
     1. **Never expose plaintext port externally**: The principal's `--insecure-plaintext` mode must only be accessible via the mesh sidecar
 
-    2. **Bind to localhost**: Always use `--listen-host=127.0.0.1` to ensure only the local sidecar can connect
+    2. **Set the listen host explicitly**: The principal refuses to start with header-based authentication and no `--listen-host`. Istio and Linkerd sidecars forward traffic to the pod IP, so `127.0.0.1` makes the principal unreachable there; use it only when the proxy that sets the header connects over localhost. With `0.0.0.0` the principal logs a warning at startup; that is expected in sidecar setups and does not stop it
 
     3. **Enforce mesh mTLS**: Use PeerAuthentication (Istio) or similar to require mTLS
 
@@ -290,7 +323,7 @@ spec:
    ```bash
    # Example header value from Istio
    HEADER="URI=spiffe://cluster.local/ns/argocd/sa/argocd-agent-agent"
-   echo $HEADER | grep -oP '(?<=URI=spiffe://[^/]+/ns/[^/]+/sa/)[^,;]+'
+   echo $HEADER | grep -oP 'URI=spiffe://[^/]+/ns/[^/]+/sa/\K[^,;]+'
    ```
 
 3. Enable debug logging to see received headers:

@@ -268,13 +268,14 @@ argocd-agentctl jwt create-key \
 ### Update Principal configuration
 
 !!! info "Why not bind the principal to `127.0.0.1`?"
-    The argocd-agent documentation recommends localhost binding for header-based auth, but this is incompatible with Istio. Istio's init container sets up iptables rules that redirect all inbound traffic through the sidecar. The sidecar then forwards to the application using the pod IP, not `127.0.0.1`. Binding to localhost makes the principal unreachable. With Istio, `STRICT` mTLS provides equivalent protection: iptables ensures no external traffic can bypass the sidecar, and the sidecar always overwrites the `x-forwarded-client-cert` header with the verified identity from the mTLS handshake. An attacker cannot forge this header without compromising the pod itself.
+    With header-based authentication the principal needs an explicit listen host, and localhost does not work with Istio. Istio's init container sets up iptables rules that redirect all inbound traffic through the sidecar. The sidecar then forwards to the application using the pod IP, not `127.0.0.1`. Binding to localhost makes the principal unreachable. With Istio, `STRICT` mTLS provides equivalent protection: iptables ensures no external traffic can bypass the sidecar (as long as the principal's port is not excluded from interception, for example with the `traffic.sidecar.istio.io/excludeInboundPorts` annotation), and the sidecar appends the verified identity from the mTLS handshake to the `x-forwarded-client-cert` header (Istio's default `APPEND_FORWARD`). The regex below is greedy, so it reads the last `URI=spiffe://` entry, the one the sidecar added. A value sent by the client ends up earlier in the header and is ignored. This depends on the sidecar appending its entry; do not change the mesh's `forwardClientCertDetails` to `FORWARD_ONLY`.
 
 ```bash
 kubectl patch configmap argocd-agent-params \
   -n $NAMESPACE_NAME \
   --context kind-$PRINCIPAL_CLUSTER_NAME \
   --patch "{\"data\":{
+    \"principal.listen.host\":\"0.0.0.0\",
     \"principal.tls.insecure-plaintext\":\"true\",
     \"principal.auth\":\"header:x-forwarded-client-cert:^.*URI=spiffe://[^/]+/ns/[^/]+/sa/([^,;]+)\",
     \"principal.allowed-namespaces\":\"$AGENT_APP_NAME\"
@@ -286,6 +287,11 @@ kubectl patch svc argocd-agent-principal \
   --type='json' \
   -p='[{"op":"replace","path":"/spec/ports/0/name","value":"grpc-principal"},{"op":"add","path":"/spec/ports/0/appProtocol","value":"grpc"}]'
 ```
+
+The agent ID is the service account name, whatever its namespace, so any workload in the mesh with a service account called `$AGENT_APP_NAME` could authenticate as the agent. The `AuthorizationPolicy` below lets only the agent's full identity reach the principal's gRPC port. Add the identity of each agent you connect to `notPrincipals`.
+
+!!! warning "Every cluster that shares the root CA is trusted"
+    This guide gives all clusters the same root CA and the same trust domain, `cluster.local`. The policy can't tell clusters apart, so a workload in any of them with the agent's namespace and service account name is accepted as that agent. Giving each cluster its own trust domain is not enough on its own: each cluster holds an intermediate CA signed by the shared root, and whoever controls that CA can issue any SPIFFE ID. Only share the root CA with clusters you trust as much as the control plane, or issue each cluster's intermediate CA with name constraints so it can only sign identities in its own trust domain.
 
 ```bash
 cat <<EOF | kubectl apply --context kind-$PRINCIPAL_CLUSTER_NAME -f -
@@ -311,6 +317,25 @@ spec:
         idleTimeout: 300s
     tls:
       mode: ISTIO_MUTUAL
+---
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: argocd-agent-principal-agents
+  namespace: $NAMESPACE_NAME
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argocd-agent-principal
+  action: DENY
+  rules:
+  - from:
+    - source:
+        notPrincipals:
+        - cluster.local/ns/$NAMESPACE_NAME/sa/$AGENT_APP_NAME
+    to:
+    - operation:
+        ports: ["8443"]
 EOF
 
 kubectl rollout restart deployment argocd-agent-principal \
@@ -678,6 +703,16 @@ make -f $ISTIO_DIR/tools/certs/Makefile.selfsigned.mk cluster${AGENT_USER_ID}-ca
 echo "Agent App Name: $AGENT_APP_NAME"
 echo "Agent Pod CIDR: $AGENT_POD_CIDR"
 echo "Agent Service CIDR: $AGENT_SVC_CIDR"
+```
+
+Let the new agent's identity reach the principal. This adds it to the `AuthorizationPolicy` and keeps the agents already listed:
+
+```bash
+kubectl patch authorizationpolicy argocd-agent-principal-agents \
+  -n $NAMESPACE_NAME \
+  --context kind-$PRINCIPAL_CLUSTER_NAME \
+  --type='json' \
+  -p='[{"op":"add","path":"/spec/rules/0/from/0/source/notPrincipals/-","value":"cluster.local/ns/'$NAMESPACE_NAME'/sa/'$AGENT_APP_NAME'"}]'
 ```
 
 !!! info "Next step"
