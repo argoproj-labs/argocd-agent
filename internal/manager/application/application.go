@@ -392,6 +392,10 @@ func (m *ApplicationManager) UpdateManagedApp(ctx context.Context, incoming *v1a
 			// updated is nil. The update may have been written anyway, so read the application again.
 			updated = originalOnCluster
 			if current, getErr := m.applicationBackend.Get(context.WithValue(ctx, backend.ForUpdateContextKey, true), incoming.Name, incoming.Namespace); getErr == nil {
+				if current.UID != originalOnCluster.UID {
+					logCtx.Debug("Application was replaced before it could be deleted. Keeping the replacement")
+					return nil, nil
+				}
 				updated = current
 			}
 		}

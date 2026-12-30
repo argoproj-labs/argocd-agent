@@ -532,6 +532,40 @@ func Test_ManagerUpdateManaged(t *testing.T) {
 		assert.False(t, tracker.RemoveExpected("source-uid"), "the old source UID is not on the cluster anymore")
 	})
 
+	t.Run("A failed update does not delete an application that replaced the original", func(t *testing.T) {
+		existing := &v1alpha1.Application{
+			ObjectMeta: v1.ObjectMeta{
+				Name:        "foobar",
+				Namespace:   "argocd",
+				UID:         "kube-uid",
+				Annotations: map[string]string{manager.SourceUIDAnnotation: "source-uid"},
+			},
+		}
+		incoming := existing.DeepCopy()
+		incoming.DeletionTimestamp = ptr.To(v1.Now())
+		appC, ai := fakeInformer(t, "", existing)
+		replacement := existing.DeepCopy()
+		replacement.UID = "other-kube-uid"
+		replacement.Annotations = map[string]string{manager.SourceUIDAnnotation: "other-source-uid"}
+		// The original is replaced while the update is in flight.
+		appC.PrependReactor("patch", "applications", func(k8stesting.Action) (bool, runtime.Object, error) {
+			require.NoError(t, appC.Tracker().Update(v1alpha1.SchemeGroupVersion.WithResource("applications"), replacement, "argocd"))
+			return true, nil, errors.NewTimeoutError("timed out", 1)
+		})
+		be := application.NewKubernetesBackend(appC, "", ai, true)
+		tracker := manager.NewDeletionTracker()
+		mgr, err := NewApplicationManager(be, "argocd", WithMode(manager.ManagerModeManaged), WithRole(manager.ManagerRoleAgent), WithDeletionTracker(tracker))
+		require.NoError(t, err)
+
+		_, err = mgr.UpdateManagedApp(context.Background(), incoming, ManagedIdentity{SourceUID: "source-uid"})
+
+		require.NoError(t, err)
+		got, err := appC.ArgoprojV1alpha1().Applications("argocd").Get(context.Background(), "foobar", v1.GetOptions{})
+		require.NoError(t, err, "the replacement must not be deleted")
+		assert.Equal(t, replacement.UID, got.UID)
+		assert.False(t, tracker.RemoveExpected("other-source-uid"), "the replacement's deletion is not expected")
+	})
+
 	t.Run("A deletion that fails is reported", func(t *testing.T) {
 		existing := &v1alpha1.Application{
 			ObjectMeta: v1.ObjectMeta{

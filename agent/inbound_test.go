@@ -131,6 +131,7 @@ func Test_CreateApplication(t *testing.T) {
 
 func Test_ProcessIncomingAppWithUIDMismatch(t *testing.T) {
 	a, _ := newAgent(t)
+	a.context = context.Background()
 	a.mode = types.AgentModeManaged
 	evs := event.NewEventSource("test")
 	var be *backend_mocks.Application
@@ -682,15 +683,39 @@ func Test_ProcessIncomingAppWithUIDMismatch(t *testing.T) {
 				ev := event.New(evs.ApplicationEvent(evType, terminating), targets.Application)
 				require.NoError(t, a.processIncomingApplication(ev))
 
-				// Only the identity check: no Delete, Create or Update
-				gotCalls := []string{}
-				for _, call := range be.Calls {
-					gotCalls = append(gotCalls, call.Method)
-				}
-				require.Equal(t, []string{"Get"}, gotCalls)
+				be.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				be.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+				be.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 			})
 		}
 	}
+
+	// The informer cache may still show the old app after an in-place upsert
+	// wrote the incoming source UID. The deletion must still go through.
+	t.Run("terminating app whose source UID only matches on the cluster is deleted", func(t *testing.T) {
+		configureManager(t, manager.ManagerModeManaged)
+		defer unsetMocks(t)
+		a.appManager.Manage(oldApp.QualifiedName())
+		defer a.appManager.ClearManaged()
+
+		upserted := oldApp.DeepCopy()
+		upserted.Annotations = map[string]string{manager.SourceUIDAnnotation: string(incomingApp.UID)}
+		// The live read must be registered before the cached one, which matches any context.
+		getMock.Unset()
+		be.On("Get", mock.MatchedBy(func(ctx context.Context) bool {
+			forUpdate, _ := ctx.Value(backend.ForUpdateContextKey).(bool)
+			return forUpdate
+		}), mock.Anything, mock.Anything).Return(upserted, nil)
+		getMock =be.On("Get", mock.Anything, mock.Anything, mock.Anything).Return(oldApp, nil)
+
+		terminating := incomingApp.DeepCopy()
+		terminating.DeletionTimestamp = ptr.To(v1.Now())
+		ev := event.New(evs.ApplicationEvent(event.SpecUpdate, terminating), targets.Application)
+		require.NoError(t, a.processIncomingApplication(ev))
+
+		be.AssertCalled(t, "Delete", mock.Anything, "test", "argocd", mock.Anything)
+		be.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	})
 }
 
 func Test_processIncomingApplication_AutonomousUpdateDoesNotStampPrincipalUID(t *testing.T) {
