@@ -290,6 +290,9 @@ kubectl patch svc argocd-agent-principal \
 
 The agent ID is the service account name, whatever its namespace, so any workload in the mesh with a service account called `$AGENT_APP_NAME` could authenticate as the agent. The `AuthorizationPolicy` below lets only the agent's full identity reach the principal's gRPC port. Add the identity of each agent you connect to `notPrincipals`.
 
+!!! warning "Every cluster that shares the root CA is trusted"
+    This guide gives all clusters the same root CA and the same trust domain, `cluster.local`. The policy can't tell clusters apart, so a workload in any of them with the agent's namespace and service account name is accepted as that agent. Giving each cluster its own trust domain is not enough on its own: each cluster holds an intermediate CA signed by the shared root, and whoever controls that CA can issue any SPIFFE ID. Only share the root CA with clusters you trust as much as the control plane, or issue each cluster's intermediate CA with name constraints so it can only sign identities in its own trust domain.
+
 ```bash
 cat <<EOF | kubectl apply --context kind-$PRINCIPAL_CLUSTER_NAME -f -
 apiVersion: security.istio.io/v1beta1
@@ -700,6 +703,16 @@ make -f $ISTIO_DIR/tools/certs/Makefile.selfsigned.mk cluster${AGENT_USER_ID}-ca
 echo "Agent App Name: $AGENT_APP_NAME"
 echo "Agent Pod CIDR: $AGENT_POD_CIDR"
 echo "Agent Service CIDR: $AGENT_SVC_CIDR"
+```
+
+Let the new agent's identity reach the principal. This adds it to the `AuthorizationPolicy` and keeps the agents already listed:
+
+```bash
+kubectl patch authorizationpolicy argocd-agent-principal-agents \
+  -n $NAMESPACE_NAME \
+  --context kind-$PRINCIPAL_CLUSTER_NAME \
+  --type='json' \
+  -p='[{"op":"add","path":"/spec/rules/0/from/0/source/notPrincipals/-","value":"cluster.local/ns/'$NAMESPACE_NAME'/sa/'$AGENT_APP_NAME'"}]'
 ```
 
 !!! info "Next step"

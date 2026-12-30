@@ -178,6 +178,13 @@ spec:
 ### Agent Deployment
 
 ```yaml
+# The agent ID is the name of this service account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-agent-agent
+  namespace: argocd
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -190,6 +197,7 @@ spec:
         app: argocd-agent-agent
         sidecar.istio.io/inject: "true"
     spec:
+      serviceAccountName: argocd-agent-agent
       containers:
       - name: agent
         image: ghcr.io/argoproj-labs/argocd-agent:latest
@@ -244,7 +252,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app.kubernetes.io/name: argocd-agent-principal
+      app: argocd-agent-principal
   action: DENY
   rules:
   - from:
