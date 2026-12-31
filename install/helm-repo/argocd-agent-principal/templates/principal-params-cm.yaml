@@ -1,11 +1,8 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  namespace: {{ include "argocd-agent-principal.namespace" . }}
-  name: {{ include "argocd-agent-principal.configMapName" . }}
-  labels:
-    {{- include "argocd-agent-principal.labels" . | nindent 4 }}
-data:
+{{- /*
+Params set by the chart. They are parsed below, so that a key which is also set
+in configMapData is rendered once, with the value from configMapData.
+*/}}
+{{- define "argocd-agent-principal.params" }}
   # principal.listen.host: The interface address to listen on. Leave empty
   # for all interfaces.
   # Default: ""
@@ -168,6 +165,19 @@ data:
   principal.self-registration.client-cert-secret: {{ .Values.principal.selfRegistration.clientCertSecretName | quote }}
   principal.self-registration.secret-labels: {{ .Values.principal.selfRegistration.secretLabels | quote }}
   principal.resource-proxy.address: {{ .Values.principal.resourceProxyAddress | quote }}
-  {{- range $key, $value := .Values.configMapData }}
+{{- end }}
+{{- $params := include "argocd-agent-principal.params" . | fromYaml }}
+{{- range $key, $value := .Values.configMapData }}
+{{- $_ := set $params $key $value }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ include "argocd-agent-principal.namespace" . }}
+  name: {{ include "argocd-agent-principal.configMapName" . }}
+  labels:
+    {{- include "argocd-agent-principal.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := $params }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
