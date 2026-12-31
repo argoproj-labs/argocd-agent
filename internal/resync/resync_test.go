@@ -21,6 +21,7 @@ import (
 
 	"github.com/argoproj-labs/argocd-agent/internal/event"
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/internal/queue"
 	"github.com/argoproj-labs/argocd-agent/internal/resources"
 	"github.com/argoproj-labs/argocd-agent/pkg/types"
@@ -1061,6 +1062,44 @@ func Test_ProcessIncomingSyncedResource_NonAppKindUsesLocalNamespace(t *testing.
 		err = ev.DataAs(got)
 		assert.Nil(t, err)
 		assert.NotEmpty(t, got.Checksum, "should have checksum because GPG key was found in local namespace")
+	})
+}
+
+func Test_ProcessIncomingSyncedResource_AutonomousAppProject(t *testing.T) {
+	ctx := context.Background()
+	handler := createFakeHandler(t)
+	handler.role = manager.ManagerRolePrincipal
+	gvr, err := getGroupVersionResource("AppProject")
+	require.Nil(t, err)
+
+	t.Run("update event includes prefixed name for autonomous app project", func(t *testing.T) {
+		resourceName := "default"
+		resource := fakeUnresAppProject(resourceName, []v1alpha1.ApplicationDestination{})
+		resource.SetNamespace("argocd")
+		_, err := handler.dynClient.Resource(gvr).Namespace("argocd").Create(ctx, resource, v1.CreateOptions{})
+		require.Nil(t, err)
+
+		incoming := &event.SyncedResource{
+			Name:      resourceName,
+			Namespace: "argocd",
+			Kind:      "AppProject",
+			UID:       "default",
+		}
+
+		err = handler.ProcessIncomingSyncedResource(context.Background(), incoming, testAgentName)
+		assert.Nil(t, err)
+
+		ev, shutdown := handler.sendQ.Get()
+		assert.False(t, shutdown)
+		assert.Equal(t, event.EventRequestUpdate.String(), ev.Type())
+
+		prefixedName, err := appproject.PrefixedName(testAgentName, resourceName)
+		assert.Nil(t, err)
+
+		got := &event.RequestUpdate{}
+		err = ev.DataAs(got)
+		assert.Nil(t, err)
+		assert.Equal(t, prefixedName, got.Name, "app project in request should be prefixed with hash and agent name")
 	})
 }
 

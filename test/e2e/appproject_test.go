@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/argoproj-labs/argocd-agent/internal/manager"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/test/e2e/fixture"
 	argoapp "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/stretchr/testify/suite"
@@ -229,8 +231,9 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous_CreateWithProjectRo
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, &autonomousAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "sample")
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-sample",
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 
@@ -255,7 +258,7 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous_CreateWithProjectRo
 			suite.T().Logf("expected 4 policies, got %d", len(role.Policies))
 			return false
 		}
-		expectedPolicy := "p, proj:agent-autonomous-sample:read-only, applications, get, agent-autonomous-sample/agent-autonomous/*, allow"
+		expectedPolicy := "p, proj:" + prefixedName + ":read-only, applications, get, " + prefixedName + "/agent-autonomous/*, allow"
 		if role.Policies[0] != expectedPolicy {
 			suite.T().Logf("policy[0] mismatch: got %q, expected %q", role.Policies[0], expectedPolicy)
 			return false
@@ -314,8 +317,9 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous() {
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, &autonomousAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "sample")
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-sample",
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 	agentKey := types.NamespacedName{
@@ -369,7 +373,7 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous() {
 
 	// Verify that roles are synced to the corresponding AppProject on principal, with policies transformed for the autonomous agent context:
 	// policy at 0:
-	// - Role project reference is prefixed: proj:sample:read-only -> proj:agent-autonomous-sample:read-only
+	// - Role project reference is prefixed: proj:sample:read-only -> proj:agent-autonomous-namehash-sample:read-only
 	// - Object field gains agent namespace: sample/* -> sample/agent-autonomous/*
 	// policy at 1:
 	// - unchanged
@@ -393,7 +397,7 @@ func (suite *AppProjectTestSuite) Test_AppProject_Autonomous() {
 			suite.T().Logf("expected 4 policies, got %d", len(role.Policies))
 			return false
 		}
-		expectedPolicy := "p, proj:agent-autonomous-sample:read-only, applications, get, agent-autonomous-sample/agent-autonomous/*, allow"
+		expectedPolicy := "p, proj:" + prefixedName + ":read-only, applications, get, " + prefixedName + "/agent-autonomous/*, allow"
 		if role.Policies[0] != expectedPolicy {
 			suite.T().Logf("policy[0] mismatch: got %q, expected %q", role.Policies[0], expectedPolicy)
 			return false
@@ -489,8 +493,9 @@ func (suite *AppProjectTestSuite) Test_AppProject_Default_Autonomous() {
 		Namespace: fixture.AutonomousAgentNamespace,
 	}
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "default")
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-default",
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 
@@ -527,6 +532,157 @@ func (suite *AppProjectTestSuite) Test_AppProject_Default_Autonomous() {
 		}
 		return appProject.Spec.Description == testDescription
 	}, 30*time.Second, 1*time.Second)
+}
+
+// Ensure that old prefixed AppProjects from autonomous agents are cleaned up properly and
+// applications that reference them get the correct new project.
+func (suite *AppProjectTestSuite) Test_AppProject_Autonomous_PrefixMigration() {
+	requires := suite.Require()
+
+	defer func() {
+		oldProject := argoapp.AppProject{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      fixture.AgentAutonomousName + "-sample",
+				Namespace: fixture.PrincipalNamespace,
+			},
+		}
+		_ = fixture.EnsureDeletion(suite.Ctx, suite.PrincipalClient, &oldProject)
+	}()
+
+	// Create the autonomous AppProject on the autonomous agent
+	autonomousAppProject := argoapp.AppProject{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "sample",
+			Namespace: fixture.AutonomousAgentNamespace,
+		},
+		Spec: argoapp.AppProjectSpec{
+			Destinations: []argoapp.ApplicationDestination{
+				{
+					Namespace: "*",
+					Name:      "agent-*",
+				},
+			},
+			SourceNamespaces: []string{"agent-*"},
+		},
+	}
+
+	err := suite.AutonomousAgentClient.Create(suite.Ctx, &autonomousAppProject, metav1.CreateOptions{})
+	requires.NoError(err)
+
+	prefixedName, err := appproject.PrefixedName(fixture.AgentAutonomousName, "sample")
+	requires.NoError(err)
+
+	prefixedProject := argoapp.AppProject{}
+	requires.Eventually(func() bool {
+		err = suite.PrincipalClient.Get(suite.Ctx, types.NamespacedName{Namespace: fixture.PrincipalNamespace, Name: prefixedName}, &prefixedProject, metav1.GetOptions{})
+		return err == nil
+	}, 60*time.Second, 1*time.Second)
+
+	annotations := prefixedProject.GetAnnotations()
+	sourceUIDValue, ok := annotations[manager.SourceUIDAnnotation]
+	requires.True(ok, "SourceUID Annotation is missing on prefixed project")
+	requires.NotEmpty(sourceUIDValue, "SourceUID Annotation is empty on prefixed project")
+
+	// Create an Application on the autonomous agent that uses the project used in the tests
+	autonomousApplication := argoapp.Application{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "guestbook",
+			Namespace: fixture.AutonomousAgentNamespace,
+			Finalizers: []string{
+				"resources-finalizer.argocd.argoproj.io",
+			},
+		},
+		Spec: argoapp.ApplicationSpec{
+			Project: "sample",
+			Source: &argoapp.ApplicationSource{
+				RepoURL:        "https://github.com/argoproj/argocd-example-apps",
+				TargetRevision: "HEAD",
+				Path:           "kustomize-guestbook",
+			},
+			Destination: argoapp.ApplicationDestination{
+				Server:    "https://kubernetes.default.svc",
+				Namespace: fixture.AutonomousAgentNamespace,
+			},
+		},
+	}
+
+	err = suite.AutonomousAgentClient.Create(suite.Ctx, &autonomousApplication, metav1.CreateOptions{})
+	requires.NoError(err)
+
+	// Make sure that the application is created on the principal
+	requires.Eventually(func() bool {
+		app := argoapp.Application{}
+		err = suite.PrincipalClient.Get(suite.Ctx, types.NamespacedName{Namespace: fixture.AgentAutonomousName, Name: "guestbook"}, &app, metav1.GetOptions{})
+		return err == nil
+	}, 30*time.Second, 1*time.Second)
+
+	// Create an AppProject on the principal that would represent the old prefixed scheme of
+	// <agent>-<project>
+	oldPrefixedProject := argoapp.AppProject{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      fixture.AgentAutonomousName + "-sample",
+			Namespace: fixture.PrincipalNamespace,
+			Annotations: map[string]string{
+				manager.SourceUIDAnnotation: sourceUIDValue,
+			},
+		},
+		Spec: argoapp.AppProjectSpec{
+			SourceNamespaces: []string{fixture.AgentAutonomousName},
+		},
+	}
+
+	err = suite.PrincipalClient.Create(suite.Ctx, &oldPrefixedProject, metav1.CreateOptions{})
+	requires.NoError(err)
+
+	// Stop the principal and autonomous agent because we want to edit the autonomous application to simulate
+	// having the old project to test if it will be changed to the new prefixed scheme
+	fixture.StopProcess(fixture.PrincipalName, suite.T())
+	requires.Eventually(func() bool {
+		return !fixture.IsProcessRunning(fixture.PrincipalName, suite.T())
+	}, 30*time.Second, 1*time.Second, "principal process never stopped")
+
+	fixture.StopProcess(fixture.AgentAutonomousName, suite.T())
+	requires.Eventually(func() bool {
+		return !fixture.IsProcessRunning(fixture.AgentAutonomousName, suite.T())
+	}, 30*time.Second, 1*time.Second, "autonomous agent process never stopped")
+
+	err = suite.PrincipalClient.EnsureApplicationUpdate(suite.Ctx, types.NamespacedName{Namespace: fixture.AgentAutonomousName, Name: "guestbook"}, func(app *argoapp.Application) error {
+		app.Spec.Project = fixture.AgentAutonomousName + "-sample"
+		return nil
+	}, metav1.UpdateOptions{})
+
+	fixture.StartProcess(fixture.PrincipalName, suite.T())
+	fixture.CheckReadiness(suite.T(), fixture.PrincipalName)
+	fixture.StartProcess(fixture.AgentAutonomousName, suite.T())
+	fixture.CheckReadiness(suite.T(), fixture.AgentAutonomousName)
+
+	// Make a change to the app project to force a resync event
+	err = suite.AutonomousAgentClient.EnsureAppProjectUpdate(suite.Ctx, types.NamespacedName{Namespace: fixture.AutonomousAgentNamespace, Name: "sample"}, func(project *argoapp.AppProject) error {
+		project.Spec.Description = "force update"
+		return nil
+	}, metav1.UpdateOptions{})
+	requires.NoError(err)
+
+	// Make sure old app project was deleted
+	oldProjectKey := types.NamespacedName{Namespace: fixture.PrincipalNamespace, Name: fixture.AgentAutonomousName + "-sample"}
+	requires.Eventually(func() bool {
+		project := argoapp.AppProject{}
+		err := suite.PrincipalClient.Get(suite.Ctx, oldProjectKey, &project, metav1.GetOptions{})
+		return errors.IsNotFound(err)
+	}, 60*time.Second, 5*time.Second, "old app project was never deleted")
+
+	// Make sure old app project is never recreated
+	requires.Never(func() bool {
+		project := argoapp.AppProject{}
+		err := suite.PrincipalClient.Get(suite.Ctx, oldProjectKey, &project, metav1.GetOptions{})
+		return !errors.IsNotFound(err)
+	}, 60*time.Second, 5*time.Second, "old app project was recreated")
+
+	// Ensure autonomous application has the correct project
+	app := argoapp.Application{}
+	err = suite.PrincipalClient.Get(suite.Ctx, types.NamespacedName{Namespace: fixture.AgentAutonomousName, Name: "guestbook"}, &app, metav1.GetOptions{})
+	requires.NoError(err)
+	requires.Equal(prefixedName, app.Spec.Project)
 }
 
 func TestAppProjectTestSuite(t *testing.T) {

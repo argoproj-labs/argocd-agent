@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/test/e2e/fixture"
 	"github.com/argoproj/argo-cd/v3/common"
 	argoapp "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
@@ -852,8 +853,9 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleUpd
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, &autonomousAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "sample")
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-sample",
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 	agentKey := types.NamespacedName{
@@ -925,7 +927,7 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleUpd
 			suite.T().Logf("expected 4 policies, got %d", len(role.Policies))
 			return false
 		}
-		expectedPolicy := "p, proj:agent-autonomous-sample:read-only, applications, get, agent-autonomous-sample/agent-autonomous/*, allow"
+		expectedPolicy := "p, proj:"+prefixedName+":read-only, applications, get, "+prefixedName+"/agent-autonomous/*, allow"
 		if role.Policies[0] != expectedPolicy {
 			suite.T().Logf("policy[0] mismatch: got %q, expected %q", role.Policies[0], expectedPolicy)
 			return false
@@ -951,7 +953,7 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleUpd
 
 	// Ensure the roles remain consistently correct over time
 	expectedPoliciesConsistent := []string{
-		"p, proj:agent-autonomous-sample:read-only, applications, get, agent-autonomous-sample/agent-autonomous/*, allow",
+		"p, proj:"+prefixedName+":read-only, applications, get, "+prefixedName+"/agent-autonomous/*, allow",
 		"p, example-user, extensions, invoke, httpbin, allow",
 		"p, proj:sample:differentrole, applications, get, " + autonomousAppProject.Name + "/*, allow",
 		"p, proj:diffproject:read-only, applications, get, " + autonomousAppProject.Name + "/*, allow",
@@ -1027,8 +1029,9 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleCre
 	err = suite.AutonomousAgentClient.Create(suite.Ctx, agentAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", agentAppProject.Name)
 	principalKey := types.NamespacedName{
-		Name:      "agent-autonomous-" + agentAppProject.Name,
+		Name:      prefixedName,
 		Namespace: fixture.PrincipalNamespace,
 	}
 
@@ -1037,7 +1040,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleCre
 	requires.NoError(err)
 
 	fixture.CheckReadiness(suite.T(), "principal")
-
+	
+	sampleRolesPrefixed, _ := appproject.PrefixedName("agent-autonomous", "sample-with-roles")
 	// Verify that roles are synced with correctly transformed policies
 	requires.Eventually(func() bool {
 		principalAppProject := argoapp.AppProject{}
@@ -1061,7 +1065,7 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleCre
 		}
 
 		expectedPolicies := []string{
-			"p, proj:agent-autonomous-sample-with-roles:read-only, applications, get, agent-autonomous-sample-with-roles/agent-autonomous/*, allow",
+			"p, proj:"+sampleRolesPrefixed+":read-only, applications, get, "+sampleRolesPrefixed+"/agent-autonomous/*, allow",
 			"p, example-user, extensions, invoke, httpbin, allow",
 			"p, proj:sample-with-roles:differentrole, applications, get, " + agentAppProject.Name + "/*, allow",
 			"p, proj:diffproject:read-only, applications, get, " + agentAppProject.Name + "/*, allow",
@@ -1077,7 +1081,7 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithRoleCre
 
 	// Ensure the roles remain consistently correct over time
 	expectedPoliciesConsistent := []string{
-		"p, proj:agent-autonomous-sample-with-roles:read-only, applications, get, agent-autonomous-sample-with-roles/agent-autonomous/*, allow",
+		"p, proj:"+sampleRolesPrefixed+":read-only, applications, get, "+sampleRolesPrefixed+"/agent-autonomous/*, allow",
 		"p, example-user, extensions, invoke, httpbin, allow",
 		"p, proj:sample-with-roles:differentrole, applications, get, " + agentAppProject.Name + "/*, allow",
 		"p, proj:diffproject:read-only, applications, get, " + agentAppProject.Name + "/*, allow",
@@ -1101,8 +1105,9 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestart_Autonomous
 	requires := suite.Require()
 
 	// Create an autonomous application on the autonomous-agent's cluster
-	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	appProject := suite.createAutonomousAppProject()	
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 	agentKey := types.NamespacedName{Name: appProject.Name, Namespace: fixture.AutonomousAgentNamespace}
 
 	// Restart the principal
@@ -1152,7 +1157,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnAgentRestart_Autonomous() {
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 	agentKey := types.NamespacedName{Name: appProject.Name, Namespace: fixture.AutonomousAgentNamespace}
 
 	// Restart the autonomous-agent
@@ -1199,7 +1205,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithUpdateO
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the principal
 	err := fixture.StopProcess("principal", suite.T())
@@ -1239,7 +1246,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithUpdateO
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the principal
 	err := fixture.StopProcess("principal", suite.T())
@@ -1277,7 +1285,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnAgentRestartWithUpdateOnAge
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the autonomous-agent
 	err := fixture.StopProcess("agent-autonomous", suite.T())
@@ -1314,7 +1323,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnAgentRestartWithUpdateOnPri
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the autonomous-agent
 	err := fixture.StopProcess("agent-autonomous", suite.T())
@@ -1354,7 +1364,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithDeleteO
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the principal
 	err := fixture.StopProcess("principal", suite.T())
@@ -1402,7 +1413,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnPrincipalRestartWithDeleteO
 
 	// Create an autonomous application on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the principal
 	err := fixture.StopProcess("principal", suite.T())
@@ -1436,7 +1448,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnAgentRestartWithDeleteOnAge
 
 	// Create an autonomous AppProject on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the autonomous-agent
 	err := fixture.StopProcess("agent-autonomous", suite.T())
@@ -1471,7 +1484,8 @@ func (suite *ResyncTestSuite) Test_AppProjectResyncOnAgentRestartWithDeleteOnPri
 
 	// Create an autonomous AppProject on the autonomous-agent's cluster
 	appProject := suite.createAutonomousAppProject()
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + appProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", appProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Stop the autonomous-agent
 	err := fixture.StopProcess("agent-autonomous", suite.T())
@@ -1569,7 +1583,8 @@ func (suite *ResyncTestSuite) createAutonomousApp() *argoapp.Application {
 	requires.NoError(err)
 	app.Spec.Destination.Name = "agent-autonomous"
 	app.Spec.Destination.Server = ""
-	app.Spec.Project = "agent-autonomous-default"
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", "default")
+	app.Spec.Project = prefixedName
 	requires.Equal(&app.Spec, &papp.Spec)
 
 	return &app
@@ -1660,7 +1675,8 @@ func (suite *ResyncTestSuite) createAutonomousAppProject() *argoapp.AppProject {
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, agentAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
-	projKey := types.NamespacedName{Name: "agent-autonomous-" + agentAppProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", agentAppProject.Name)
+	projKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 
 	// Ensure the AppProject has been pushed to the control-plane cluster
 	requires.Eventually(func() bool {
@@ -1771,7 +1787,8 @@ func (suite *ResyncTestSuite) assertAppProjectSurvivesPrincipalRestart(projectNa
 	err := suite.AutonomousAgentClient.Create(suite.Ctx, agentAppProject, metav1.CreateOptions{})
 	requires.NoError(err)
 
-	principalKey := types.NamespacedName{Name: "agent-autonomous-" + agentAppProject.Name, Namespace: fixture.PrincipalNamespace}
+	prefixedName, _ := appproject.PrefixedName("agent-autonomous", agentAppProject.Name)
+	principalKey := types.NamespacedName{Name: prefixedName, Namespace: fixture.PrincipalNamespace}
 	agentKey := types.NamespacedName{Name: agentAppProject.Name, Namespace: fixture.AutonomousAgentNamespace}
 
 	// Wait for the AppProject to sync to the principal

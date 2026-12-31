@@ -29,6 +29,7 @@ import (
 	"github.com/argoproj-labs/argocd-agent/internal/logging/logfields"
 	"github.com/argoproj-labs/argocd-agent/internal/manager"
 	"github.com/argoproj-labs/argocd-agent/internal/manager/application"
+	"github.com/argoproj-labs/argocd-agent/internal/manager/appproject"
 	"github.com/argoproj-labs/argocd-agent/internal/metrics"
 	"github.com/argoproj-labs/argocd-agent/internal/resync"
 	"github.com/argoproj-labs/argocd-agent/internal/tracing"
@@ -764,14 +765,15 @@ func (a *Agent) processIncomingResourceResyncEvent(ev *event.Event) error {
 			return err
 		}
 
-		// For autonomous agents, the principal stores AppProjects with a prefixed name (agent-name + "-" + project-name).
+		// For autonomous agents, the principal stores AppProjects with a prefixed name (agent-name + "-" + hash of agent name + "-" + project-name).
 		// When the principal sends a RequestUpdate, it uses the prefixed name. We need to strip the prefix
 		// before looking up the resource locally.
 		if incoming.Kind == "AppProject" {
-			prefix := agentName + "-"
-			if len(incoming.Name) > len(prefix) && incoming.Name[:len(prefix)] == prefix {
-				incoming.Name = incoming.Name[len(prefix):]
+			projectName, err := appproject.LocalName(agentName, incoming.Name)
+			if err != nil {
+				return fmt.Errorf("failed get local AppProject name: %v", err)
 			}
+			incoming.Name = projectName
 		}
 
 		return resyncHandler.ProcessRequestUpdateEvent(a.context, agentName, a.mode, incoming)

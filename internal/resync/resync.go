@@ -208,6 +208,18 @@ func (r *RequestHandler) ProcessIncomingSyncedResource(ctx context.Context, inco
 		}
 	}
 
+	// In autonomous mode, AppProjects are prefixed with {hash}-{agent}-{project} so if the name
+	// of a local AppProject on the autonomous agent matches that scheme when the agent goes to
+	// process that project it will remove the prefix and lookup a project that may not be the target
+	// or not exist at all. Prefix the name to prevent this case.
+	if r.role == manager.ManagerRolePrincipal && incoming.Kind == "AppProject" {
+		prefixedName, err := appproject.PrefixedName(agentID, incoming.Name)
+		if err != nil {
+			return fmt.Errorf("could not prefix AppProject name: %w", err)
+		}
+		incoming.Name = prefixedName
+	}
+
 	// Check if the given resource exists locally
 	resClient := r.dynClient.Resource(gvr)
 	res, err := resClient.Namespace(lookupNamespace).Get(ctx, incoming.Name, v1.GetOptions{})
@@ -418,7 +430,6 @@ func (r *RequestHandler) ProcessRequestUpdateEvent(ctx context.Context, agentNam
 }
 
 func (r *RequestHandler) handleUpdatedResource(logCtx *logrus.Entry, reqUpdate *event.RequestUpdate, res *unstructured.Unstructured, agentName string, agentMode types.AgentMode) error {
-
 	// Sanity test the context of this function call
 	if r.role == manager.ManagerRolePrincipal && agentMode != types.AgentModeManaged {
 		return fmt.Errorf("principal should only send specupdates to managed mode agents, not autonomous")
